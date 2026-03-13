@@ -1,0 +1,30 @@
+name: rook_academy_ui
+description: ROOK Academy mobile UI (Flutter)
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  google_fonts: ^6.2.1
+  http: ^1.5.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/images/slider/
+    - assets/images/featured/
+    - assets/images/strategy/
+    - assets/images/broker/
+    - assets/images/investor/
+    - assets/images/auth/
+    - assets/images/auth/steps/
