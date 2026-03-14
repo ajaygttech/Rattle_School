@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>{{ title or "Rattle School Admin" }}</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0a0f10;
+        --panel: #101a1a;
+        --panel-strong: #0f2222;
+        --card: #122525;
+        --accent: #22d3ee;
+        --text: #eef6f6;
+        --muted: #9ab0ae;
+        --border: #173332;
+        --danger: #f87171;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+        background: radial-gradient(
+            circle at top,
+            rgba(34, 211, 238, 0.15),
+            transparent 60%
+          ),
+          var(--bg);
+        color: var(--text);
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .shell {
+        min-height: 100vh;
+        display: flex;
+      }
+      .sidebar {
+        width: 240px;
+        padding: 28px 22px;
+        background: linear-gradient(160deg, #0b1616, #0a1212 60%);
+        border-right: 1px solid var(--border);
+      }
+      .brand {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+      }
+      .brand span {
+        color: var(--accent);
+      }
+      .nav {
+        margin-top: 32px;
+        display: grid;
+        gap: 12px;
+      }
+      .nav a {
+        padding: 12px 16px;
+        border-radius: 14px;
+        background: transparent;
+        color: var(--muted);
+        border: 1px solid transparent;
+      }
+      .nav a.active,
+      .nav a:hover {
+        color: var(--text);
+        border-color: var(--border);
+        background: #101d1d;
+      }
+      .content {
+        flex: 1;
+        padding: 28px 36px 40px;
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 24px;
+      }
+      .topbar h1 {
+        margin: 0;
+        font-size: 26px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: var(--panel-strong);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .grid {
+        display: grid;
+        gap: 18px;
+      }
+      .cards-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 18px;
+      }
+      .card form {
+        display: grid;
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .card input,
+      .card textarea {
+        width: 100%;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: #0b1515;
+        color: var(--text);
+      }
+      .card textarea {
+        min-height: 96px;
+        resize: vertical;
+      }
+      .card h3 {
+        margin: 0 0 10px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        padding: 12px 10px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        font-size: 14px;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border-radius: 12px;
+        border: none;
+        background: var(--accent);
+        color: #082125;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn.ghost {
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--text);
+      }
+      .error {
+        color: var(--danger);
+        margin-top: 12px;
+      }
+      .login-shell {
+        max-width: 420px;
+        margin: 12vh auto;
+        padding: 30px;
+        background: var(--panel);
+        border-radius: 22px;
+        border: 1px solid var(--border);
+      }
+      .login-shell input {
+        width: 100%;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: #0b1515;
+        color: var(--text);
+        margin-top: 8px;
+      }
+      .login-shell label {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .login-shell button {
+        width: 100%;
+        margin-top: 20px;
+      }
+      @media (max-width: 900px) {
+        .shell {
+          flex-direction: column;
+        }
+        .sidebar {
+          width: 100%;
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+        }
+        .cards-2 {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    {% block body %}{% endblock %}
+  </body>
+</html>

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block body %}
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">Rattle <span>School</span></div>
+      <div class="nav">
+        <a href="{{ url_for('admin_dashboard') }}">Dashboard</a>
+        <a href="{{ url_for('admin_users') }}">Users</a>
+        <a class="active" href="{{ url_for('admin_courses') }}">Courses</a>
+        <a href="{{ url_for('admin_logout') }}">Logout</a>
+      </div>
+    </aside>
+    <main class="content">
+      <div class="topbar">
+        <h1>Courses</h1>
+        <div class="chip">{{ courses|length }} total</div>
+      </div>
+
+      <div class="grid cards-2">
+        <div class="card">
+          <h3>Create Course</h3>
+          <p class="muted">Add a new course to the catalog.</p>
+          <form method="post" enctype="multipart/form-data">
+            <label>Heading</label>
+            <input name="heading" type="text" placeholder="Strategy Creation Courses" required />
+            <label>Title</label>
+            <input name="title" type="text" required />
+            <label>Category</label>
+            <input name="category" type="text" placeholder="Basics" />
+            <label>Level</label>
+            <input name="level" type="text" placeholder="Beginner" />
+            <label>Duration</label>
+            <input name="duration" type="text" placeholder="6 hours" />
+            <label>Price (INR)</label>
+            <input name="price" type="number" min="0" placeholder="3000" />
+            <label>Cover Image</label>
+            <input name="cover_image" type="file" accept="image/*" />
+            <label>Description</label>
+            <textarea name="description" placeholder="Short summary"></textarea>
+            <button class="btn" type="submit">Save Course</button>
+            {% if error %}
+              <div class="error">{{ error }}</div>
+            {% endif %}
+          </form>
+        </div>
+        <div class="card">
+          <h3>Latest Courses</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Category</th>
+                <th>Level</th>
+                <th>Duration</th>
+                <th>Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for course in courses %}
+                <tr>
+                  <td>
+                    <a href="{{ url_for('admin_course_detail', course_id=course['id']) }}">
+                      {{ course["title"] }}
+                    </a>
+                  </td>
+                  <td>{{ course["category"] }}</td>
+                  <td>{{ course["level"] }}</td>
+                  <td>{{ course["duration"] }}</td>
+                  <td>₹{{ course["price"] }}</td>
+                </tr>
+              {% else %}
+                <tr>
+                  <td colspan="5" class="muted">No courses yet.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+{% endblock %}

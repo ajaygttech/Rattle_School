@@ -1,16 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:rook_academy_ui/src/auth/models/auth_user.dart';
+import 'package:rook_academy_ui/src/data/models/course.dart';
+import 'package:rook_academy_ui/src/data/services/course_backend.dart';
+import 'package:rook_academy_ui/src/ui/screens/certificates_screen.dart';
+import 'package:rook_academy_ui/src/ui/screens/category_explorer_screen.dart';
+import 'package:rook_academy_ui/src/ui/screens/profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.onOpenCourse,
     required this.onOpenNotifications,
+    required this.onOpenMyCourses,
   });
 
-  final VoidCallback onOpenCourse;
+  final ValueChanged<int?> onOpenCourse;
   final VoidCallback onOpenNotifications;
+  final VoidCallback onOpenMyCourses;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -21,6 +29,10 @@ class _HomeScreenState extends State<HomeScreen> {
   int _sliderIndex = 0;
   late final PageController _pageController;
   Timer? _sliderTimer;
+  bool _showIntro = false;
+  final CourseBackend _courseBackend = CourseBackend();
+  List<Course> _remoteCourses = [];
+  bool _loadingCourses = true;
 
   static const List<String> _sliderImages = [
     'assets/images/slider/top_banner1.png',
@@ -55,10 +67,10 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   static const List<_CategoryItem> _categories = [
-    _CategoryItem(Icons.menu_book_rounded, 'My courses'),
-    _CategoryItem(Icons.workspace_premium_outlined, 'Certificate'),
-    _CategoryItem(Icons.videocam_outlined, 'Webinar'),
-    _CategoryItem(Icons.folder_open_outlined, 'Resources'),
+    _CategoryItem(Icons.auto_graph_rounded, 'Algo'),
+    _CategoryItem(Icons.currency_bitcoin_rounded, 'Crypto'),
+    _CategoryItem(Icons.candlestick_chart_rounded, 'Derivatives'),
+    _CategoryItem(Icons.grid_view_rounded, 'More'),
   ];
 
   static const List<_StrategyCourseItem> _strategyCourses = [
@@ -131,10 +143,36 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   ];
 
+  static const List<_ContinueLessonItem> _continueLessons = [
+    _ContinueLessonItem(
+      title: 'Basic UI/UX Designer',
+      mentor: 'Azamat Boimatov',
+      progressLabel: 'Ongoing 38/42',
+      progressValue: 0.90,
+    ),
+    _ContinueLessonItem(
+      title: 'Technical Analysis Basics',
+      mentor: 'Team Rattle',
+      progressLabel: 'Ongoing 22/30',
+      progressValue: 0.73,
+    ),
+    _ContinueLessonItem(
+      title: 'Algo Trading Starter',
+      mentor: 'Ammar Ali',
+      progressLabel: 'Ongoing 11/20',
+      progressValue: 0.55,
+    ),
+  ];
+
   @override
   void initState() {
     super.initState();
     _pageController = PageController();
+    _loadCourses();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _showIntro = true);
+    });
     _sliderTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (!mounted || !_pageController.hasClients) return;
       final nextIndex = (_sliderIndex + 1) % _sliderImages.length;
@@ -153,6 +191,34 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  Future<void> _loadCourses() async {
+    try {
+      final courses = await _courseBackend.getCourses();
+      if (!mounted) return;
+      setState(() {
+        _remoteCourses = courses;
+        _loadingCourses = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingCourses = false);
+    }
+  }
+
+  List<Course> _strategyCoursesFromBackend() {
+    if (_remoteCourses.isEmpty) return const [];
+    final headingMatches = _remoteCourses
+        .where((course) =>
+            course.heading.toLowerCase() == 'strategy creation courses')
+        .toList();
+    if (headingMatches.isNotEmpty) {
+      return headingMatches;
+    }
+    return _remoteCourses
+        .where((course) => course.category.toLowerCase() == 'algo')
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -163,9 +229,17 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             children: [
               Expanded(
-                child: ListView(
-                  padding: EdgeInsets.zero,
-                  children: [
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 500),
+                  curve: Curves.easeOutCubic,
+                  opacity: _showIntro ? 1 : 0,
+                  child: AnimatedSlide(
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.easeOutCubic,
+                    offset: _showIntro ? Offset.zero : const Offset(0, 0.04),
+                    child: ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
                     Row(
                       children: [
                         Expanded(
@@ -230,6 +304,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           icon: Icons.notifications_none_rounded,
                           onTap: widget.onOpenNotifications,
                         ),
+                        const SizedBox(width: 10),
+                        _AvatarMenu(
+                          onOpenMyCourses: widget.onOpenMyCourses,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 18),
@@ -243,7 +321,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         },
                         itemBuilder: (context, index) {
                           return InkWell(
-                            onTap: widget.onOpenCourse,
+                            onTap: () => widget.onOpenCourse(null),
                             borderRadius: BorderRadius.circular(18),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(18),
@@ -276,6 +354,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
+                    Text(
+                      'Course Categories',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
                     Row(
                       children: List.generate(
                         _categories.length,
@@ -287,6 +374,18 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: _CategoryTile(
                               icon: _categories[index].icon,
                               label: _categories[index].label,
+                              onTap: () {
+                                final label = _categories[index].label;
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => CategoryExplorerScreen(
+                                      initialCategory:
+                                          label == 'More' ? 'Basics' : label,
+                                      onOpenCourse: widget.onOpenCourse,
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                           ),
                         ),
@@ -319,79 +418,22 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    InkWell(
-                      onTap: widget.onOpenCourse,
-                      borderRadius: BorderRadius.circular(22),
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF023D3B),
-                          borderRadius: BorderRadius.circular(22),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Ongoing 38/42',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(
-                                          color: const Color(0xFFEAF1F0),
-                                          fontSize: 13,
-                                        ),
-                                  ),
-                                  const SizedBox(height: 18),
-                                  Text(
-                                    'Basic UI/UX Designer',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge
-                                        ?.copyWith(
-                                          color: Colors.white,
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'By Azamat Boimatov',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(
-                                          color: const Color(0xFFD1DADA),
-                                          fontSize: 13,
-                                        ),
-                                  ),
-                                  const SizedBox(height: 22),
-                                  Container(
-                                    width: 106,
-                                    height: 42,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF20D4CF),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: const Text(
-                                      'Continue',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            const _ProgressRing(),
-                          ],
-                        ),
+                    SizedBox(
+                      height: 194,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _continueLessons.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, index) {
+                          final lesson = _continueLessons[index];
+                          return _ContinueLessonCard(
+                            title: lesson.title,
+                            mentor: lesson.mentor,
+                            progressLabel: lesson.progressLabel,
+                            progressValue: lesson.progressValue,
+                            onTap: () => widget.onOpenCourse(null),
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -431,7 +473,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             title: 'Stock Markets Made Easy',
                             rating: '4.4',
                             learners: '328679 Learners',
-                            onTap: widget.onOpenCourse,
+                            onTap: () => widget.onOpenCourse(null),
                           ),
                           const SizedBox(width: 14),
                           _FeaturedCourseCard(
@@ -439,7 +481,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             title: 'Masterclass on Price Action Trading',
                             rating: '4.7',
                             learners: '5366 Learners',
-                            onTap: widget.onOpenCourse,
+                            onTap: () => widget.onOpenCourse(null),
                           ),
                           const SizedBox(width: 14),
                           _FeaturedCourseCard(
@@ -447,7 +489,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             title: 'Profitable Trading Setups',
                             rating: '4.7',
                             learners: '2145 Learners',
-                            onTap: widget.onOpenCourse,
+                            onTap: () => widget.onOpenCourse(null),
                           ),
                         ],
                       ),
@@ -481,18 +523,58 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 12),
                     SizedBox(
                       height: 276,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _strategyCourses.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 14),
-                        itemBuilder: (context, index) {
-                          final course = _strategyCourses[index];
-                          return _StrategyCourseCard(
-                            imagePath: _strategyImages[index],
-                            title: course.title,
-                            description: course.description,
-                            meta: course.meta,
-                            onTap: widget.onOpenCourse,
+                      child: Builder(
+                        builder: (context) {
+                          final backendCourses = _strategyCoursesFromBackend();
+                          if (_loadingCourses && backendCourses.isEmpty) {
+                            return const Center(
+                              child: CircularProgressIndicator(
+                                color: Color(0xFF22D8D3),
+                              ),
+                            );
+                          }
+                          if (backendCourses.isNotEmpty) {
+                            return ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: backendCourses.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: 14),
+                              itemBuilder: (context, index) {
+                                final course = backendCourses[index];
+                                final imageUrl =
+                                    _courseBackend.resolveImageUrl(
+                                  course.coverImage,
+                                );
+                                return _StrategyCourseCard(
+                                  imagePath: imageUrl.isEmpty
+                                      ? _strategyImages[
+                                          index % _strategyImages.length]
+                                      : imageUrl,
+                                  title: course.title,
+                                  description: course.description,
+                                  meta: course.level.isEmpty
+                                      ? course.category
+                                      : course.level,
+                                  onTap: () => widget.onOpenCourse(course.id),
+                                );
+                              },
+                            );
+                          }
+                          return ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: _strategyCourses.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 14),
+                            itemBuilder: (context, index) {
+                              final course = _strategyCourses[index];
+                              return _StrategyCourseCard(
+                                imagePath: _strategyImages[index],
+                                title: course.title,
+                                description: course.description,
+                                meta: course.meta,
+                                onTap: () => widget.onOpenCourse(null),
+                              );
+                            },
                           );
                         },
                       ),
@@ -539,7 +621,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               title: course.title,
                               description: course.description,
                               meta: course.meta,
-                              onTap: widget.onOpenCourse,
+                              onTap: () => widget.onOpenCourse(null),
                             ),
                           );
                         },
@@ -585,32 +667,14 @@ class _HomeScreenState extends State<HomeScreen> {
                             title: topic.title,
                             description: topic.description,
                             meta: topic.meta,
-                            onTap: widget.onOpenCourse,
+                            onTap: () => widget.onOpenCourse(null),
                           );
                         },
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                height: 72,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                decoration: const BoxDecoration(
-                  color: Color(0xFF020707),
-                  border: Border(
-                    top: BorderSide(color: Color(0xFF121B1B)),
+                    ],
+                    ),
                   ),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _BottomIcon(icon: Icons.home_filled, active: true),
-                    _BottomIcon(icon: Icons.play_circle_outline_rounded),
-                    _BottomIcon(icon: Icons.favorite_border_rounded),
-                    _BottomIcon(icon: Icons.person_outline_rounded),
-                  ],
                 ),
               ),
             ],
@@ -648,44 +712,218 @@ class _HeaderIcon extends StatelessWidget {
   }
 }
 
-class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({
+class _AvatarMenu extends StatelessWidget {
+  const _AvatarMenu({
+    required this.onOpenMyCourses,
+  });
+
+  final VoidCallback onOpenMyCourses;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<_AvatarMenuAction>(
+      tooltip: 'Account menu',
+      color: const Color(0xFF0B1414),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFF2C403F)),
+      ),
+      position: PopupMenuPosition.under,
+      onSelected: (value) {
+        if (value == _AvatarMenuAction.profile) {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ProfileScreen(
+                user: const AuthUser(
+                  name: 'Ajay Gupta',
+                  email: 'ajay@rattleacademy.com',
+                  phone: '+91 98765 43210',
+                ),
+                onLogout: () async {
+                  Navigator.of(context).pop();
+                },
+              ),
+            ),
+          );
+          return;
+        }
+
+        if (value == _AvatarMenuAction.myCourses) {
+          onOpenMyCourses();
+          return;
+        }
+
+        if (value == _AvatarMenuAction.certificates) {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const CertificatesScreen(),
+            ),
+          );
+          return;
+        }
+
+        final labels = {
+          _AvatarMenuAction.myCourses: 'My Courses',
+          _AvatarMenuAction.settings: 'Settings',
+          _AvatarMenuAction.logout: 'Logout',
+        };
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${labels[value]} clicked'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(
+          value: _AvatarMenuAction.profile,
+          child: _AvatarMenuItem(
+            icon: Icons.person_outline_rounded,
+            label: 'Profile',
+          ),
+        ),
+        PopupMenuItem(
+          value: _AvatarMenuAction.myCourses,
+          child: _AvatarMenuItem(
+            icon: Icons.menu_book_rounded,
+            label: 'My Courses',
+          ),
+        ),
+        PopupMenuItem(
+          value: _AvatarMenuAction.certificates,
+          child: _AvatarMenuItem(
+            icon: Icons.workspace_premium_outlined,
+            label: 'Certificates',
+          ),
+        ),
+        PopupMenuItem(
+          value: _AvatarMenuAction.settings,
+          child: _AvatarMenuItem(
+            icon: Icons.settings_outlined,
+            label: 'Settings',
+          ),
+        ),
+        PopupMenuDivider(),
+        PopupMenuItem(
+          value: _AvatarMenuAction.logout,
+          child: _AvatarMenuItem(
+            icon: Icons.logout_rounded,
+            label: 'Logout',
+            danger: true,
+          ),
+        ),
+      ],
+      child: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0xFF2C403F)),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(11),
+          child: Container(
+            color: const Color(0xFF123C39),
+            alignment: Alignment.center,
+            child: const Text(
+              'A',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _AvatarMenuAction {
+  profile,
+  myCourses,
+  certificates,
+  settings,
+  logout,
+}
+
+class _AvatarMenuItem extends StatelessWidget {
+  const _AvatarMenuItem({
     required this.icon,
     required this.label,
+    this.danger = false,
   });
 
   final IconData icon;
   final String label;
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 1,
-      child: Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFF023D3B),
-          borderRadius: BorderRadius.circular(12),
+    final color = danger ? const Color(0xFFFF7B88) : const Color(0xFFDCE4E3);
+
+    return Row(
+      children: [
+        Icon(icon, color: color, size: 20),
+        const SizedBox(width: 10),
+        Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: const Color(0xFF11D7E0), size: 27),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: const Color(0xFFE9F0F0),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
+      ],
+    );
+  }
+}
+
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF023D3B),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: const Color(0xFF11D7E0), size: 27),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: const Color(0xFFE9F0F0),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -739,30 +977,141 @@ class _InvestorTopicItem {
   final String meta;
 }
 
-class _ProgressRing extends StatelessWidget {
-  const _ProgressRing();
+class _ContinueLessonItem {
+  const _ContinueLessonItem({
+    required this.title,
+    required this.mentor,
+    required this.progressLabel,
+    required this.progressValue,
+  });
+
+  final String title;
+  final String mentor;
+  final String progressLabel;
+  final double progressValue;
+}
+
+class _ContinueLessonCard extends StatelessWidget {
+  const _ContinueLessonCard({
+    required this.title,
+    required this.mentor,
+    required this.progressLabel,
+    required this.progressValue,
+    required this.onTap,
+  });
+
+  final String title;
+  final String mentor;
+  final String progressLabel;
+  final double progressValue;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(22),
+        child: Container(
+          width: 286,
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF023D3B),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    progressLabel,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: const Color(0xFFEAF1F0),
+                          fontSize: 11,
+                        ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'By $mentor',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: const Color(0xFFD1DADA),
+                          fontSize: 11,
+                        ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Spacer(),
+                  Container(
+                    width: 96,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF20D4CF),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'Continue',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            _MiniProgressRing(progress: progressValue),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniProgressRing extends StatelessWidget {
+  const _MiniProgressRing({
+    required this.progress,
+  });
+
+  final double progress;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 118,
-      height: 118,
+      width: 84,
+      height: 84,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const CircularProgressIndicator(
-            value: 0.75,
-            strokeWidth: 14,
-            backgroundColor: Color(0xFF849C9B),
-            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+          CircularProgressIndicator(
+            value: progress,
+            strokeWidth: 10,
+            backgroundColor: const Color(0xFF6E8B89),
+            valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
           ),
           Center(
             child: Text(
-              '75%',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              '${(progress * 100).round()}%',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     color: Colors.white,
-                    fontSize: 22,
                     fontWeight: FontWeight.w700,
+                    fontSize: 16,
                   ),
             ),
           ),
@@ -862,6 +1211,8 @@ class _StrategyCourseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isNetwork = imagePath.startsWith('http://') ||
+        imagePath.startsWith('https://');
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
@@ -886,10 +1237,23 @@ class _StrategyCourseCard extends StatelessWidget {
                 child: Stack(
                   children: [
                     Positioned.fill(
-                      child: Image.asset(
-                        imagePath,
-                        fit: BoxFit.cover,
-                      ),
+                      child: isNetwork
+                          ? Image.network(
+                              imagePath,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                color: const Color(0xFF0F223B),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.image_not_supported_outlined,
+                                  color: Colors.white54,
+                                ),
+                              ),
+                            )
+                          : Image.asset(
+                              imagePath,
+                              fit: BoxFit.cover,
+                            ),
                     ),
                     Positioned.fill(
                       child: DecoratedBox(
@@ -1171,25 +1535,6 @@ class _InvestorTopicCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _BottomIcon extends StatelessWidget {
-  const _BottomIcon({
-    required this.icon,
-    this.active = false,
-  });
-
-  final IconData icon;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    return Icon(
-      icon,
-      color: active ? const Color(0xFF12D7DF) : const Color(0xFFD8DDDC),
-      size: 29,
     );
   }
 }

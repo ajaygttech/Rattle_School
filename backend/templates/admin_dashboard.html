@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block body %}
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">Rattle <span>School</span></div>
+      <div class="nav">
+        <a class="active" href="{{ url_for('admin_dashboard') }}">Dashboard</a>
+        <a href="{{ url_for('admin_users') }}">Users</a>
+        <a href="{{ url_for('admin_courses') }}">Courses</a>
+        <a href="{{ url_for('admin_logout') }}">Logout</a>
+      </div>
+    </aside>
+    <main class="content">
+      <div class="topbar">
+        <h1>Admin Dashboard</h1>
+        <div class="chip">Signed in as {{ session["admin_username"] }}</div>
+      </div>
+      <div class="grid cards-2">
+        <div class="card">
+          <h3>Total Users</h3>
+          <p class="muted">All registered learners</p>
+          <h2>{{ users_count }}</h2>
+        </div>
+        <div class="card">
+          <h3>Quick Actions</h3>
+          <p class="muted">Manage data quickly</p>
+          <div style="display: flex; gap: 10px; margin-top: 12px;">
+            <a class="btn" href="{{ url_for('admin_users') }}">View Users</a>
+            <a class="btn ghost" href="{{ url_for('admin_logout') }}">Logout</a>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-top: 20px;">
+        <h3>Latest Users</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Phone</th>
+              <th>Joined</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for user in latest_users %}
+              <tr>
+                <td>{{ user["name"] }}</td>
+                <td>{{ user["email"] }}</td>
+                <td>{{ user["phone"] }}</td>
+                <td>{{ user["created_at"] }}</td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="4" class="muted">No users yet.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+{% endblock %}

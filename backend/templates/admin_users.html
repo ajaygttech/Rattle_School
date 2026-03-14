@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block body %}
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">Rattle <span>School</span></div>
+      <div class="nav">
+        <a href="{{ url_for('admin_dashboard') }}">Dashboard</a>
+        <a class="active" href="{{ url_for('admin_users') }}">Users</a>
+        <a href="{{ url_for('admin_courses') }}">Courses</a>
+        <a href="{{ url_for('admin_logout') }}">Logout</a>
+      </div>
+    </aside>
+    <main class="content">
+      <div class="topbar">
+        <h1>Users</h1>
+        <div class="chip">{{ users|length }} total</div>
+      </div>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Phone</th>
+              <th>Joined</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for user in users %}
+              <tr>
+                <td>{{ user["name"] }}</td>
+                <td>{{ user["email"] }}</td>
+                <td>{{ user["phone"] }}</td>
+                <td>{{ user["created_at"] }}</td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="4" class="muted">No users found.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+{% endblock %}

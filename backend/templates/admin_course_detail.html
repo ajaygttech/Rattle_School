@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block body %}
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">Rattle <span>School</span></div>
+      <div class="nav">
+        <a href="{{ url_for('admin_dashboard') }}">Dashboard</a>
+        <a href="{{ url_for('admin_users') }}">Users</a>
+        <a class="active" href="{{ url_for('admin_courses') }}">Courses</a>
+        <a href="{{ url_for('admin_logout') }}">Logout</a>
+      </div>
+    </aside>
+    <main class="content">
+      <div class="topbar">
+        <h1>{{ course["title"] }}</h1>
+        <a class="btn ghost" href="{{ url_for('admin_courses') }}">Back</a>
+      </div>
+      <div class="grid cards-2">
+        <div class="card">
+          <h3>{{ course["heading"] }}</h3>
+          <p class="muted">{{ course["description"] }}</p>
+          <div class="muted" style="margin-top: 10px;">
+            Category: {{ course["category"] }} · Level: {{ course["level"] }}
+          </div>
+          <div class="muted">Duration: {{ course["duration"] }}</div>
+          <div style="margin-top: 12px; font-size: 18px;">
+            Price: ₹{{ course["price"] }}
+          </div>
+        </div>
+        <div class="card">
+          <h3>Media</h3>
+          <p class="muted">Cover image used on the course page.</p>
+          <div style="margin-top: 12px;">
+            <div class="muted" style="font-size: 12px;">Cover URL</div>
+            <div>{{ course["cover_image"] or "Not set" }}</div>
+          </div>
+          {% if course["cover_image"] %}
+            <div style="margin-top: 14px;">
+              <img
+                src="{{ course['cover_image'] }}"
+                alt="Cover"
+                style="width: 100%; border-radius: 14px; border: 1px solid #173332;"
+              />
+            </div>
+          {% endif %}
+          <div style="margin-top: 16px;">
+            <a class="btn" href="{{ url_for('admin_course_lessons', course_id=course['id']) }}">
+              Manage Lessons ({{ lessons_count }})
+            </a>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+{% endblock %}

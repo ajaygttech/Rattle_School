@@ -47,6 +47,9 @@ app.*.map.json
 # Python backend
 backend/__pycache__/
 backend/.venv/
+backend/venv/
+backend/rook_auth.db
+backend/static/uploads/
 *.sqlite3
 
 # Flutter generated platform artifacts
