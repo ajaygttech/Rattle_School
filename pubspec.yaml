@@ -9,8 +9,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_html: ^3.0.0
   google_fonts: ^6.2.1
   http: ^1.5.0
+  path_provider: ^2.1.5
+  syncfusion_flutter_pdfviewer: ^28.2.12
 
 dev_dependencies:
   flutter_test:

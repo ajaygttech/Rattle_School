@@ -1,4 +1,236 @@
 {% extends "base.html" %}
+{% block extra_head %}
+  <link
+    href="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.snow.css"
+    rel="stylesheet"
+  />
+  <style>
+    .editor-shell {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      background: #0b1515;
+    }
+    .editor-shell .ql-toolbar.ql-snow {
+      border: none;
+      border-bottom: 1px solid var(--border);
+      background: #102020;
+    }
+    .editor-shell .ql-container.ql-snow {
+      border: none;
+      min-height: 220px;
+      font-size: 15px;
+      color: var(--text);
+    }
+    .editor-shell .ql-editor {
+      min-height: 220px;
+      line-height: 1.7;
+    }
+    .editor-shell .ql-editor.ql-blank::before {
+      color: var(--muted);
+      font-style: normal;
+    }
+    .editor-shell .ql-snow .ql-stroke {
+      stroke: var(--muted);
+    }
+    .editor-shell .ql-snow .ql-fill {
+      fill: var(--muted);
+    }
+    .editor-shell .ql-snow .ql-picker {
+      color: var(--muted);
+    }
+    .editor-shell .ql-snow .ql-picker-options {
+      background: #122525;
+      border-color: var(--border);
+    }
+    .lessons-builder {
+      display: grid;
+      gap: 14px;
+      margin-top: 8px;
+    }
+    .lesson-builder-card {
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #0d1919;
+    }
+    .lesson-builder-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .lesson-builder-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .btn.small {
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+    .course-list {
+      display: grid;
+      gap: 14px;
+      margin-top: 18px;
+    }
+    .source-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .source-card {
+      position: relative;
+      width: 100%;
+      padding: 18px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background:
+        radial-gradient(circle at top right, rgba(34, 211, 238, 0.18), transparent 42%),
+        linear-gradient(145deg, #0f1d1e, #122425);
+      text-align: left;
+      color: inherit;
+      cursor: pointer;
+      transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+    }
+    .source-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(34, 211, 238, 0.35);
+    }
+    .source-card.active {
+      border-color: rgba(34, 211, 238, 0.55);
+      box-shadow: 0 12px 30px rgba(5, 18, 19, 0.32);
+    }
+    .source-card h4 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      color: var(--text);
+    }
+    .source-card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .source-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.14);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+    .course-list-card {
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: #0d1919;
+    }
+    .course-list-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+    .course-list-title {
+      margin: 0;
+      font-size: 18px;
+      color: var(--text);
+    }
+    .course-list-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .course-list-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+    .course-list-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .course-list-stat {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #0b1515;
+      border: 1px solid var(--border);
+    }
+    .course-list-stat strong {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .listing-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .listing-summary {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .create-course-card {
+      display: none;
+    }
+    .create-course-card.open {
+      display: block;
+    }
+    .listing-empty {
+      display: none;
+      margin-top: 18px;
+      padding: 18px;
+      border-radius: 18px;
+      border: 1px dashed var(--border);
+      background: #0c1718;
+      color: var(--muted);
+    }
+    .listing-empty.show {
+      display: block;
+    }
+    @media (max-width: 980px) {
+      .source-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .course-list-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 640px) {
+      .source-grid {
+        grid-template-columns: 1fr;
+      }
+      .course-list-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+{% endblock %}
 {% block body %}
   <div class="shell">
     <aside class="sidebar">
@@ -16,67 +248,518 @@
         <div class="chip">{{ courses|length }} total</div>
       </div>
 
-      <div class="grid cards-2">
+      <div class="grid">
         <div class="card">
-          <h3>Create Course</h3>
+          <div class="card-header">
+            <h3>Course Sources</h3>
+            <span class="chip">Click a card to filter</span>
+          </div>
+          <p class="muted">
+            Source card par click karoge to niche listed courses usi collection ke hisaab se show honge.
+          </p>
+          <div class="source-grid">
+            <button class="source-card active" type="button" data-filter="all">
+              <div class="source-pill">All</div>
+              <h4>Listed Courses</h4>
+              <p>Sabhi added courses ek jagah dekhne ke liye.</p>
+            </button>
+            <button class="source-card" type="button" data-filter="strategy">
+              <div class="source-pill">SC</div>
+              <h4>Strategy Creation Courses</h4>
+              <p>Strategy heading ya strategy-focused course listing.</p>
+            </button>
+            <button class="source-card" type="button" data-filter="featured">
+              <div class="source-pill">FT</div>
+              <h4>Featured Courses</h4>
+              <p>Featured mark kiye gaye cards jo frontend highlight karega.</p>
+            </button>
+            <button class="source-card" type="button" data-filter="broker">
+              <div class="source-pill">API</div>
+              <h4>Broker API Courses</h4>
+              <p>Broker, API, Dhan, Zerodha, Angel jaisi integration courses.</p>
+            </button>
+            <button class="source-card" type="button" data-filter="investor">
+              <div class="source-pill">IV</div>
+              <h4>Important for Investor Courses</h4>
+              <p>Investor-facing, IEPF, shares, demat aur support-oriented items.</p>
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="listing-toolbar">
+            <div>
+              <h3 style="margin-bottom: 6px;">Added Courses</h3>
+              <p class="muted" style="margin: 0;">Selected source ke hisaab se listed courses yahin dikhenge.</p>
+            </div>
+            <div class="toolbar-actions">
+              <button class="btn" id="toggle-create-course" type="button">Add New Course</button>
+              <div class="listing-summary">
+                <span class="chip" id="active-filter-label">Listed Courses</span>
+                <span class="chip"><span id="visible-course-count">{{ courses|length }}</span> visible</span>
+              </div>
+            </div>
+          </div>
+
+          {% if courses %}
+            <div class="course-list">
+              {% for course in courses %}
+                {% set title_lower = course["title"]|lower %}
+                {% set heading_lower = course["heading"]|lower %}
+                {% set category_lower = course["category"]|lower %}
+                {% set is_strategy = 'strategy' in heading_lower or 'strategy' in title_lower %}
+                {% set is_broker = 'broker' in heading_lower or 'broker' in title_lower or 'api' in heading_lower or 'api' in title_lower or 'dhan' in title_lower or 'zerodha' in title_lower or 'angel' in title_lower %}
+                {% set is_investor = 'investor' in heading_lower or 'investor' in title_lower or 'iepf' in title_lower or 'share' in title_lower or 'demat' in title_lower or 'dematerial' in title_lower %}
+                <div
+                  class="course-list-card"
+                  data-filters="
+                    all
+                    {% if course['is_featured'] %} featured{% endif %}
+                    {% if is_strategy %} strategy{% endif %}
+                    {% if is_broker %} broker{% endif %}
+                    {% if is_investor %} investor{% endif %}
+                  "
+                >
+                  <div class="course-list-head">
+                    <div>
+                      <div class="muted">{{ course["heading"] }}</div>
+                      <h4 class="course-list-title">{{ course["title"] }}</h4>
+                    </div>
+                    <span class="chip">#{{ course["id"] }}</span>
+                  </div>
+
+                  <div class="course-list-meta">
+                    {% if course["is_featured"] %}
+                      <span class="chip">FEATURED</span>
+                    {% endif %}
+                    <span class="chip">{{ course["course_type"]|upper }}</span>
+                    <span class="chip">{{ course["category"] }}</span>
+                    <span class="chip">{{ course["level"] }}</span>
+                  </div>
+
+                  <div class="course-list-grid">
+                    <div class="course-list-stat">
+                      <strong>Creator</strong>
+                      <span>{{ course["creator_name"] }}</span>
+                    </div>
+                    <div class="course-list-stat">
+                      <strong>Duration</strong>
+                      <span>{{ course["duration"] or "Not set" }}</span>
+                    </div>
+                    <div class="course-list-stat">
+                      <strong>Price</strong>
+                      <span>₹{{ course["price"] }}</span>
+                    </div>
+                    <div class="course-list-stat">
+                      <strong>Created</strong>
+                      <span>{{ course["created_at"] }}</span>
+                    </div>
+                  </div>
+
+                  <div class="course-list-actions">
+                    <a class="btn small" href="{{ url_for('admin_course_detail', course_id=course['id']) }}">
+                      View Details
+                    </a>
+                    <a class="btn small ghost" href="{{ url_for('admin_course_lessons', course_id=course['id']) }}">
+                      Manage Lessons
+                    </a>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+            <div class="listing-empty" id="listing-empty">
+              Selected source mein abhi koi course mapped nahi hai.
+            </div>
+          {% else %}
+            <div class="empty-state">
+              <h3>No courses added yet</h3>
+              <p class="muted">Form se course add karoge to yahan list show hogi.</p>
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="card create-course-card{% if error %} open{% endif %}" id="create-course-card">
+          <div class="card-header">
+            <h3>Create Course</h3>
+            <span class="chip">New entry</span>
+          </div>
           <p class="muted">Add a new course to the catalog.</p>
           <form method="post" enctype="multipart/form-data">
-            <label>Heading</label>
-            <input name="heading" type="text" placeholder="Strategy Creation Courses" required />
-            <label>Title</label>
-            <input name="title" type="text" required />
-            <label>Category</label>
-            <input name="category" type="text" placeholder="Basics" />
-            <label>Level</label>
-            <input name="level" type="text" placeholder="Beginner" />
-            <label>Duration</label>
-            <input name="duration" type="text" placeholder="6 hours" />
-            <label>Price (INR)</label>
-            <input name="price" type="number" min="0" placeholder="3000" />
-            <label>Cover Image</label>
-            <input name="cover_image" type="file" accept="image/*" />
-            <label>Description</label>
-            <textarea name="description" placeholder="Short summary"></textarea>
+            <div class="form-grid">
+              <div class="field full">
+                <label>Heading</label>
+                <input
+                  name="heading"
+                  type="text"
+                  placeholder="Strategy Creation Courses"
+                  required
+                />
+              </div>
+              <div class="field full">
+                <label>Title</label>
+                <input name="title" type="text" placeholder="Course name" required />
+              </div>
+              <div class="field">
+                <label>Creator Name</label>
+                <input
+                  name="creator_name"
+                  type="text"
+                  placeholder="Azamat Boimatov"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label style="margin-bottom: 12px;">Featured Course</label>
+                <label style="display: flex; align-items: center; gap: 10px; color: var(--text);">
+                  <input
+                    name="is_featured"
+                    type="checkbox"
+                    style="width: 18px; height: 18px;"
+                  />
+                  <span>Mark this course as featured</span>
+                </label>
+              </div>
+              <div class="field">
+                <label>Course Type</label>
+                <select name="course_type">
+                  <option value="video">Video</option>
+                  <option value="audio">Audio</option>
+                  <option value="pdf">PDF</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Category</label>
+                <select name="category">
+                  <option>Basics</option>
+                  <option>Technical</option>
+                  <option>Fundamental</option>
+                  <option>Strategies</option>
+                  <option>Intraday</option>
+                  <option>Derivatives</option>
+                  <option>Algo</option>
+                  <option>Tools / More</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Level</label>
+                <select name="level">
+                  <option>Beginner</option>
+                  <option>Intermediate</option>
+                  <option>Advanced</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Duration</label>
+                <input name="duration" type="text" placeholder="6 hours" />
+              </div>
+              <div class="field">
+                <label>Price (INR)</label>
+                <input name="price" type="number" min="0" placeholder="3000" />
+              </div>
+              <div class="field full">
+                <label>Cover Image</label>
+                <input name="cover_image" type="file" accept="image/*" />
+                <div class="form-help">Recommended size: 1200×720</div>
+              </div>
+              <div class="field full">
+                <label>Description</label>
+                <textarea name="description" placeholder="Short summary"></textarea>
+              </div>
+              <div class="field full">
+                <label>Course Details</label>
+                <div class="editor-shell">
+                  <div id="course-details-editor"></div>
+                </div>
+                <textarea
+                  id="course-details-input"
+                  name="details"
+                  style="display: none;"
+                ></textarea>
+                <div class="form-help">
+                  Heading, bold text, bullet list, links aur alignment use kar sakte ho.
+                </div>
+              </div>
+              <div class="field full">
+                <div class="card-header" style="margin-bottom: 0;">
+                  <label style="font-size: 16px; color: var(--text);">Lessons</label>
+                  <button
+                    id="add-lesson-button"
+                    class="btn small ghost"
+                    type="button"
+                  >
+                    Add Lesson
+                  </button>
+                </div>
+                <div class="form-help">
+                  Ek hi course ke saath multiple lessons add kar sakte ho.
+                </div>
+                <div id="lessons-builder" class="lessons-builder"></div>
+              </div>
+            </div>
             <button class="btn" type="submit">Save Course</button>
             {% if error %}
               <div class="error">{{ error }}</div>
             {% endif %}
           </form>
         </div>
-        <div class="card">
-          <h3>Latest Courses</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th>Category</th>
-                <th>Level</th>
-                <th>Duration</th>
-                <th>Price</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for course in courses %}
-                <tr>
-                  <td>
-                    <a href="{{ url_for('admin_course_detail', course_id=course['id']) }}">
-                      {{ course["title"] }}
-                    </a>
-                  </td>
-                  <td>{{ course["category"] }}</td>
-                  <td>{{ course["level"] }}</td>
-                  <td>{{ course["duration"] }}</td>
-                  <td>₹{{ course["price"] }}</td>
-                </tr>
-              {% else %}
-                <tr>
-                  <td colspan="5" class="muted">No courses yet.</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
       </div>
     </main>
   </div>
+{% endblock %}
+{% block extra_scripts %}
+  <script src="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js"></script>
+  <script>
+    const detailsInput = document.getElementById('course-details-input');
+    const detailsEditor = new Quill('#course-details-editor', {
+      theme: 'snow',
+      placeholder: 'Full about course content shown on the detail page',
+      modules: {
+        toolbar: [
+          [{ header: [1, 2, 3, false] }],
+          ['bold', 'italic', 'underline', 'strike'],
+          [{ list: 'ordered' }, { list: 'bullet' }],
+          [{ align: [] }],
+          ['link', 'blockquote'],
+          ['clean'],
+        ],
+      },
+    });
+
+    const form = detailsInput.closest('form');
+    const lessonsBuilder = document.getElementById('lessons-builder');
+    const addLessonButton = document.getElementById('add-lesson-button');
+    const sourceCards = document.querySelectorAll('.source-card');
+    const listedCards = document.querySelectorAll('.course-list-card[data-filters]');
+    const activeFilterLabel = document.getElementById('active-filter-label');
+    const visibleCourseCount = document.getElementById('visible-course-count');
+    const listingEmpty = document.getElementById('listing-empty');
+    const createCourseCard = document.getElementById('create-course-card');
+    const toggleCreateCourseButton = document.getElementById('toggle-create-course');
+
+    const filterLabels = {
+      all: 'Listed Courses',
+      strategy: 'Strategy Creation Courses',
+      featured: 'Featured Courses',
+      broker: 'Broker API Courses',
+      investor: 'Important for Investor Courses',
+    };
+
+    function mediaAcceptValue(type) {
+      if (type === 'audio') return 'audio/*';
+      if (type === 'pdf') return '.pdf,application/pdf';
+      return 'video/*';
+    }
+
+    function mediaLabelValue(type) {
+      if (type === 'audio') return 'Audio Upload';
+      if (type === 'pdf') return 'PDF Upload';
+      return 'Video Upload';
+    }
+
+    function updateLessonMediaState(card) {
+      const select = card.querySelector('.lesson-media-type');
+      const input = card.querySelector('.lesson-media-file');
+      const label = card.querySelector('.lesson-media-label');
+      const durationInput = card.querySelector('.lesson-duration-input');
+      const type = select.value;
+      input.setAttribute('accept', mediaAcceptValue(type));
+      label.textContent = mediaLabelValue(type);
+      durationInput.placeholder = type === 'pdf' ? 'Auto pages after upload' : 'Auto duration after upload';
+    }
+
+    async function formatDurationFromFile(file) {
+      return new Promise((resolve, reject) => {
+        const media = document.createElement(file.type.startsWith('audio/') ? 'audio' : 'video');
+        media.preload = 'metadata';
+        media.onloadedmetadata = () => {
+          const totalSeconds = Math.round(media.duration || 0);
+          URL.revokeObjectURL(media.src);
+          if (!totalSeconds) {
+            resolve('');
+            return;
+          }
+          const hours = Math.floor(totalSeconds / 3600);
+          const minutes = Math.floor((totalSeconds % 3600) / 60);
+          const seconds = totalSeconds % 60;
+          if (hours > 0) {
+            resolve(`${hours}h ${minutes}m`);
+            return;
+          }
+          if (minutes > 0) {
+            resolve(seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes} min`);
+            return;
+          }
+          resolve(`${seconds}s`);
+        };
+        media.onerror = () => {
+          URL.revokeObjectURL(media.src);
+          reject(new Error('Unable to read media metadata.'));
+        };
+        media.src = URL.createObjectURL(file);
+      });
+    }
+
+    async function formatPdfPages(file) {
+      const pdfjsModule = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs');
+      pdfjsModule.GlobalWorkerOptions.workerSrc =
+        'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs';
+      const buffer = await file.arrayBuffer();
+      const pdf = await pdfjsModule.getDocument({ data: buffer }).promise;
+      return `${pdf.numPages} pages`;
+    }
+
+    async function captureLessonMeta(card) {
+      const select = card.querySelector('.lesson-media-type');
+      const fileInput = card.querySelector('.lesson-media-file');
+      const durationInput = card.querySelector('.lesson-duration-input');
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      durationInput.value = 'Detecting...';
+      try {
+        if (select.value === 'pdf') {
+          durationInput.value = await formatPdfPages(file);
+          return;
+        }
+        durationInput.value = await formatDurationFromFile(file);
+      } catch (_error) {
+        durationInput.value = '';
+      }
+    }
+
+    function createLessonCard(index) {
+      const card = document.createElement('div');
+      card.className = 'lesson-builder-card';
+      card.innerHTML = `
+        <div class="lesson-builder-head">
+          <div class="lesson-builder-title">Lesson ${index + 1}</div>
+          <button class="btn small ghost remove-lesson-button" type="button">Remove</button>
+        </div>
+        <div class="form-grid">
+          <div class="field full">
+            <label>Lesson Heading</label>
+            <input name="lesson_name[]" type="text" placeholder="Lesson heading" />
+          </div>
+          <div class="field">
+            <label>Media Type</label>
+            <select name="lesson_media_type[]" class="lesson-media-type">
+              <option value="video">Video</option>
+              <option value="audio">Audio</option>
+              <option value="pdf">PDF</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Duration / Pages</label>
+            <input
+              name="lesson_duration[]"
+              type="text"
+              class="lesson-duration-input"
+              placeholder="Auto duration after upload"
+            />
+          </div>
+          <div class="field full">
+            <label>Description</label>
+            <textarea
+              name="lesson_description[]"
+              placeholder="Short lesson summary"
+            ></textarea>
+          </div>
+          <div class="field">
+            <label class="lesson-media-label">Video Upload</label>
+            <input
+              name="lesson_media_file[]"
+              type="file"
+              class="lesson-media-file"
+              accept="video/*"
+            />
+          </div>
+          <div class="field">
+            <label>Thumbnail</label>
+            <input
+              name="lesson_thumbnail_file[]"
+              type="file"
+              accept="image/*"
+            />
+          </div>
+        </div>
+      `;
+
+      card
+        .querySelector('.lesson-media-type')
+        .addEventListener('change', () => {
+          updateLessonMediaState(card);
+          captureLessonMeta(card);
+        });
+
+      card
+        .querySelector('.lesson-media-file')
+        .addEventListener('change', () => captureLessonMeta(card));
+
+      card
+        .querySelector('.remove-lesson-button')
+        .addEventListener('click', () => {
+          card.remove();
+          refreshLessonNumbers();
+        });
+
+      updateLessonMediaState(card);
+      return card;
+    }
+
+    function refreshLessonNumbers() {
+      const cards = lessonsBuilder.querySelectorAll('.lesson-builder-card');
+      cards.forEach((card, index) => {
+        const title = card.querySelector('.lesson-builder-title');
+        title.textContent = `Lesson ${index + 1}`;
+      });
+    }
+
+    addLessonButton.addEventListener('click', () => {
+      const index = lessonsBuilder.querySelectorAll('.lesson-builder-card').length;
+      lessonsBuilder.appendChild(createLessonCard(index));
+      refreshLessonNumbers();
+    });
+
+    if (toggleCreateCourseButton && createCourseCard) {
+      toggleCreateCourseButton.addEventListener('click', () => {
+        createCourseCard.classList.toggle('open');
+        toggleCreateCourseButton.textContent = createCourseCard.classList.contains('open')
+          ? 'Hide Course Form'
+          : 'Add New Course';
+      });
+
+      if (createCourseCard.classList.contains('open')) {
+        toggleCreateCourseButton.textContent = 'Hide Course Form';
+      }
+    }
+
+    sourceCards.forEach((card) => {
+      card.addEventListener('click', () => {
+        const filter = card.dataset.filter || 'all';
+        let visibleCount = 0;
+
+        sourceCards.forEach((item) => item.classList.toggle('active', item === card));
+        listedCards.forEach((listedCard) => {
+          const filters = (listedCard.dataset.filters || '').split(/\s+/).filter(Boolean);
+          const shouldShow = filter === 'all' || filters.includes(filter);
+          listedCard.style.display = shouldShow ? '' : 'none';
+          if (shouldShow) visibleCount += 1;
+        });
+
+        if (activeFilterLabel) {
+          activeFilterLabel.textContent = filterLabels[filter] || 'Listed Courses';
+        }
+        if (visibleCourseCount) {
+          visibleCourseCount.textContent = String(visibleCount);
+        }
+        if (listingEmpty) {
+          listingEmpty.classList.toggle('show', visibleCount === 0);
+        }
+      });
+    });
+
+    form.addEventListener('submit', () => {
+      detailsInput.value = detailsEditor.root.innerHTML;
+    });
+  </script>
 {% endblock %}

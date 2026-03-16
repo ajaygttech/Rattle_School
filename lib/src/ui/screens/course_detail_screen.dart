@@ -1,6 +1,14 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import 'package:rook_academy_ui/src/data/models/course.dart';
 import 'package:rook_academy_ui/src/data/services/course_backend.dart';
+import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 
 class CourseDetailScreen extends StatefulWidget {
   const CourseDetailScreen({
@@ -23,44 +31,6 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   List<Lesson> _remoteLessons = [];
   bool _loading = false;
   String? _error;
-
-  static const List<_LessonItem> _lessons = [
-    _LessonItem(
-      imagePath: 'assets/images/strategy/rsi.png',
-      title: 'Understand the Technical Analysis',
-      description:
-          'Learn market structure, trend direction, support and resistance with simple trade examples.',
-      duration: '18 min',
-    ),
-    _LessonItem(
-      imagePath: 'assets/images/strategy/ema_crossover.png',
-      title: 'Introduction to Candlestick Pattern',
-      description:
-          'Understand candle body, wick, momentum and reversal signals with clear chart examples.',
-      duration: '24 min',
-    ),
-    _LessonItem(
-      imagePath: 'assets/images/strategy/vwap.png',
-      title: 'Explore Chart Patterns',
-      description:
-          'Identify breakout, retest, triangle and continuation patterns to improve entries.',
-      duration: '21 min',
-    ),
-    _LessonItem(
-      imagePath: 'assets/images/strategy/macd.png',
-      title: 'Know Technical Indicators & Tools',
-      description:
-          'Use RSI, MACD, VWAP and moving averages to confirm trend and momentum.',
-      duration: '26 min',
-    ),
-    _LessonItem(
-      imagePath: 'assets/images/strategy/bollinger_band.png',
-      title: 'Trading Strategies & Risk Management',
-      description:
-          'Build entry rules, stop-loss planning and position sizing into a repeatable process.',
-      duration: '29 min',
-    ),
-  ];
 
   static const List<_ReviewItem> _reviews = [
     _ReviewItem(
@@ -113,23 +83,31 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final course = _course;
+    final hasCourseData = course != null;
     final resolvedCover = course == null
         ? ''
         : _courseBackend.resolveImageUrl(course.coverImage);
-    final lessonItems = _remoteLessons.isNotEmpty
-        ? _remoteLessons
-            .map(
-              (lesson) => _LessonItem(
-                imagePath: lesson.thumbnailUrl.isEmpty
-                    ? 'assets/images/strategy/rsi.png'
-                    : _courseBackend.resolveImageUrl(lesson.thumbnailUrl),
-                title: lesson.name,
-                description: lesson.description,
-                duration: lesson.duration,
-              ),
-            )
-            .toList()
-        : _lessons;
+    final lessonItems = _remoteLessons
+        .map(
+          (lesson) => _LessonItem(
+            imagePath: lesson.thumbnailUrl.isEmpty
+                ? ''
+                : _courseBackend.resolveImageUrl(lesson.thumbnailUrl),
+            title: lesson.name,
+            description: lesson.description,
+            duration: lesson.duration,
+            mediaType: lesson.mediaType,
+            mediaUrl: lesson.mediaUrl.isEmpty
+                ? ''
+                : _courseBackend.resolveImageUrl(lesson.mediaUrl),
+          ),
+        )
+        .toList();
+    final courseDetails = course?.details.isNotEmpty == true
+        ? course!.details
+        : course?.description.isNotEmpty == true
+            ? course!.description
+            : '';
 
     return DefaultTabController(
       length: 3,
@@ -169,16 +147,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                               Image.network(
                                 resolvedCover,
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Image.asset(
-                                  'assets/images/featured/feature_course_master_on_price.png',
-                                  fit: BoxFit.cover,
-                                ),
+                                errorBuilder: (_, __, ___) => const _CoverPlaceholder(),
                               )
                             else
-                              Image.asset(
-                                'assets/images/featured/feature_course_master_on_price.png',
-                                fit: BoxFit.cover,
-                              ),
+                              const _CoverPlaceholder(),
                             DecoratedBox(
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
@@ -238,126 +210,89 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                           ),
                         ),
                       ),
-                    if (course != null && course.heading.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          course.heading,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: _accent,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
+                    if (hasCourseData) ...[
+                      if (course.heading.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
                           child: Text(
-                            course?.title ?? 'Basic UI/UX Designer',
-                            style: textTheme.titleLarge?.copyWith(
-                              color: Colors.white,
-                              fontSize: 17,
+                            course.heading,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: _accent,
                               fontWeight: FontWeight.w700,
+                              fontSize: 13,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              course == null
-                                  ? '\$145'
-                                  : '₹${course.price}',
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              course.title,
                               style: textTheme.titleLarge?.copyWith(
-                                color: _accent,
-                                fontSize: 16,
+                                color: Colors.white,
+                                fontSize: 17,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 1),
-                              child: Text(
-                                '\$165',
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: Colors.white.withValues(alpha: 0.38),
-                                  decoration: TextDecoration.lineThrough,
-                                  fontSize: 12,
-                                ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            '₹${course.price}',
+                            style: textTheme.titleLarge?.copyWith(
+                              color: _accent,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              course.category,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: _accent,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (course.creatorName.isNotEmpty)
+                        Row(
+                          children: [
+                            Text(
+                              'Created by ',
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: Colors.white,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              course.creatorName,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: _accent,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
                               ),
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Text(
-                          '4.7',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.star_rounded, color: Color(0xFFF7BE46), size: 16),
-                        const Icon(Icons.star_rounded, color: Color(0xFFF7BE46), size: 16),
-                        const Icon(Icons.star_rounded, color: Color(0xFFF7BE46), size: 16),
-                        const Icon(Icons.star_rounded, color: Color(0xFFF7BE46), size: 16),
-                        const Icon(Icons.star_half_rounded, color: Color(0xFFF7BE46), size: 16),
-                        const SizedBox(width: 8),
-                        Text(
-                          '(1.2k review)',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.50),
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: _accent.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            course?.category.isNotEmpty == true
-                                ? course!.category
-                                : 'UI/UX',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: _accent,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Text(
-                          'Created by ',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: Colors.white,
-                            fontSize: 13,
-                          ),
-                        ),
-                        Text(
-                          'Azamat Boimatov',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: _accent,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
+                    ] else
+                      const _CourseHeaderPlaceholder(),
                     const SizedBox(height: 14),
                     Row(
                       children: [
@@ -367,42 +302,41 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                           size: 18,
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          '1340 Members',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.78),
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(width: 18),
-                        const Icon(
-                          Icons.play_circle_outline_rounded,
-                          color: Colors.white70,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${lessonItems.length} Lessons',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.78),
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(width: 18),
-                        const Icon(
-                          Icons.workspace_premium_outlined,
-                          color: Colors.white70,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            'Certificate',
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.78),
-                              fontSize: 13,
-                            ),
-                          ),
+                          child: hasCourseData
+                              ? Wrap(
+                                  spacing: 18,
+                                  runSpacing: 8,
+                                  crossAxisAlignment:
+                                      WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      '${lessonItems.length} Lessons',
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.78,
+                                        ),
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    Text(
+                                      course.courseType.toUpperCase(),
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.78,
+                                        ),
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : const Row(
+                                  children: [
+                                    _SkeletonBlock(width: 92, height: 12),
+                                    SizedBox(width: 18),
+                                    _SkeletonBlock(width: 70, height: 12),
+                                  ],
+                                ),
                         ),
                       ],
                     ),
@@ -437,21 +371,28 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                       ],
                     ),
                     const SizedBox(height: 24),
-                    SizedBox(
-                      height: 980,
-                      child: TabBarView(
-                        physics: const NeverScrollableScrollPhysics(),
-                        children: [
-                          _DetailsTab(
-                            description:
-                                course?.description.isNotEmpty == true
-                                    ? course!.description
-                                    : 'This course is aimed at people new to design, new to User Experience design. Even if you are not totally sure what UX really means, do not worry. This course breaks each concept into simple lessons and practical mobile examples.',
-                          ),
-                          _LessonTab(lessons: lessonItems),
-                          _ReviewsTab(reviews: _reviews),
-                        ],
-                      ),
+                    Builder(
+                      builder: (context) {
+                        final tabController = DefaultTabController.of(context);
+                        return AnimatedBuilder(
+                          animation: tabController,
+                          builder: (context, _) {
+                            final selectedIndex =
+                                tabController.index.clamp(0, 2);
+                            switch (selectedIndex) {
+                              case 1:
+                                return _LessonTab(lessons: lessonItems);
+                              case 2:
+                                return _ReviewsTab(reviews: _reviews);
+                              case 0:
+                              default:
+                                return _DetailsTab(
+                                  description: courseDetails,
+                                );
+                            }
+                          },
+                        );
+                      },
                     ),
                     const SizedBox(height: 20),
                   ],
@@ -503,66 +444,89 @@ class _DetailsTab extends StatelessWidget {
       children: [
         sectionTitle('About Course'),
         const SizedBox(height: 14),
-        bodyText(description),
-        const SizedBox(height: 22),
-        sectionTitle('What will you learn'),
-        const SizedBox(height: 14),
-        _bulletText(
-          context,
-          'Learn Dow Theory, charts, and timeframes to identify whether the market is bullish, bearish, or sideways.',
-        ),
-        const SizedBox(height: 12),
-        _bulletText(
-          context,
-          'Understand candlestick patterns, technical indicators and practical setups with clear visual examples.',
-        ),
-        const SizedBox(height: 12),
-        _bulletText(
-          context,
-          'Build confidence in trade planning, entries, exits and basic risk management.',
-        ),
-        const SizedBox(height: 24),
-        sectionTitle('Get Certified'),
-        const SizedBox(height: 12),
-        bodyText(
-          'Enhance your career prospects with a course completion certificate after you finish all core modules.',
-        ),
-        const SizedBox(height: 16),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: AspectRatio(
-            aspectRatio: 1.8,
-            child: Image.asset(
-              'assets/images/auth/registration_flow_strip_4x.png',
-              fit: BoxFit.cover,
-            ),
-          ),
-        ),
+        if (description.isEmpty)
+          const _DetailsPlaceholder()
+        else
+          _HtmlDescription(description: description, bodyText: bodyText),
       ],
     );
   }
+}
 
-  Widget _bulletText(BuildContext context, String text) {
+class _HtmlDescription extends StatelessWidget {
+  const _HtmlDescription({
+    required this.description,
+    required this.bodyText,
+  });
+
+  final String description;
+  final Widget Function(String text) bodyText;
+
+  @override
+  Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(top: 8),
-          child: Icon(Icons.circle, color: Colors.white, size: 6),
+    final hasHtml = description.contains('<') && description.contains('>');
+
+    if (!hasHtml) {
+      return bodyText(description);
+    }
+
+    return Html(
+      data: description,
+      style: {
+        'body': Style(
+          margin: Margins.zero,
+          padding: HtmlPaddings.zero,
+          color: Colors.white.withValues(alpha: 0.78),
+          fontSize: FontSize(14),
+          lineHeight: const LineHeight(1.65),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: textTheme.bodyMedium?.copyWith(
-              color: Colors.white.withValues(alpha: 0.78),
-              height: 1.6,
-              fontSize: 14,
+        'p': Style(
+          margin: Margins.only(bottom: 14),
+        ),
+        'li': Style(
+          color: Colors.white.withValues(alpha: 0.78),
+          fontSize: FontSize(14),
+          lineHeight: const LineHeight(1.65),
+        ),
+        'h1': Style(
+          color: Colors.white,
+          fontSize: FontSize(24),
+          fontWeight: FontWeight.w700,
+          margin: Margins.only(bottom: 12),
+        ),
+        'h2': Style(
+          color: Colors.white,
+          fontSize: FontSize(20),
+          fontWeight: FontWeight.w700,
+          margin: Margins.only(bottom: 10),
+        ),
+        'h3': Style(
+          color: Colors.white,
+          fontSize: FontSize(17),
+          fontWeight: FontWeight.w700,
+          margin: Margins.only(bottom: 8),
+        ),
+        'strong': Style(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+        ),
+        'a': Style(
+          color: _CourseDetailScreenState._accent,
+          textDecoration: TextDecoration.none,
+        ),
+        'blockquote': Style(
+          color: Colors.white.withValues(alpha: 0.78),
+          border: Border(
+            left: BorderSide(
+              color: _CourseDetailScreenState._accent.withValues(alpha: 0.50),
+              width: 3,
             ),
           ),
+          padding: HtmlPaddings.only(left: 12),
+          margin: Margins.only(bottom: 14),
         ),
-      ],
+      },
     );
   }
 }
@@ -588,8 +552,151 @@ class _LessonTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        ...lessons.map((lesson) => _LessonTile(lesson: lesson)),
+        if (lessons.isEmpty)
+          const _LessonPlaceholderList()
+        else
+          ...lessons.map((lesson) => _LessonTile(lesson: lesson)),
       ],
+    );
+  }
+}
+
+class _CoverPlaceholder extends StatelessWidget {
+  const _CoverPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF112021),
+            Color(0xFF183133),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CourseHeaderPlaceholder extends StatelessWidget {
+  const _CourseHeaderPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: const [
+        _SkeletonBlock(width: 120, height: 12),
+        SizedBox(height: 10),
+        _SkeletonBlock(width: double.infinity, height: 18),
+        SizedBox(height: 8),
+        _SkeletonBlock(width: 220, height: 18),
+        SizedBox(height: 12),
+        _SkeletonBlock(width: 92, height: 28, radius: 999),
+      ],
+    );
+  }
+}
+
+class _DetailsPlaceholder extends StatelessWidget {
+  const _DetailsPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SkeletonBlock(width: double.infinity, height: 14),
+        SizedBox(height: 10),
+        _SkeletonBlock(width: double.infinity, height: 14),
+        SizedBox(height: 10),
+        _SkeletonBlock(width: 260, height: 14),
+        SizedBox(height: 22),
+        _SkeletonBlock(width: double.infinity, height: 14),
+        SizedBox(height: 10),
+        _SkeletonBlock(width: 210, height: 14),
+      ],
+    );
+  }
+}
+
+class _LessonPlaceholderList extends StatelessWidget {
+  const _LessonPlaceholderList();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      children: [
+        _LessonPlaceholderCard(),
+        SizedBox(height: 14),
+        _LessonPlaceholderCard(),
+        SizedBox(height: 14),
+        _LessonPlaceholderCard(),
+      ],
+    );
+  }
+}
+
+class _LessonPlaceholderCard extends StatelessWidget {
+  const _LessonPlaceholderCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SkeletonBlock(width: 96, height: 78, radius: 14),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _SkeletonBlock(width: double.infinity, height: 16),
+                SizedBox(height: 10),
+                _SkeletonBlock(width: double.infinity, height: 12),
+                SizedBox(height: 8),
+                _SkeletonBlock(width: 170, height: 12),
+                SizedBox(height: 12),
+                _SkeletonBlock(width: 110, height: 24, radius: 999),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkeletonBlock extends StatelessWidget {
+  const _SkeletonBlock({
+    required this.width,
+    required this.height,
+    this.radius = 10,
+  });
+
+  final double width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(radius),
+      ),
     );
   }
 }
@@ -659,90 +766,703 @@ class _LessonTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final hasImage = lesson.imagePath.isNotEmpty;
     final isNetwork = lesson.imagePath.startsWith('http://') ||
         lesson.imagePath.startsWith('https://');
+    final isPdf = lesson.mediaType.toLowerCase() == 'pdf';
+    final mediaLabel = switch (lesson.mediaType.toLowerCase()) {
+      'audio' => 'Audio lesson',
+      'pdf' => 'PDF lesson',
+      _ => 'Video lesson',
+    };
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: SizedBox(
-              width: 96,
-              height: 78,
-              child: isNetwork
-                  ? Image.network(
-                      lesson.imagePath,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        color: const Color(0xFF0C1B1A),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.image_not_supported_outlined,
-                          color: Colors.white54,
+    return InkWell(
+      onTap: !isPdf || lesson.mediaUrl.isEmpty
+          ? null
+          : () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => _PdfLessonReaderScreen(
+                    title: lesson.title,
+                    pdfUrl: lesson.mediaUrl,
+                  ),
+                ),
+              );
+            },
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                width: 96,
+                height: 78,
+                child: !hasImage
+                    ? const _LessonMediaPlaceholder()
+                    : isNetwork
+                    ? Image.network(
+                        lesson.imagePath,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          color: const Color(0xFF0C1B1A),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.image_not_supported_outlined,
+                            color: Colors.white54,
+                          ),
+                        ),
+                      )
+                    : Image.asset(
+                        lesson.imagePath,
+                        fit: BoxFit.cover,
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    lesson.title,
+                    style: textTheme.titleMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      height: 1.3,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    lesson.description,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.68),
+                      height: 1.5,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _CourseDetailScreenState._accent.withValues(
+                            alpha: 0.14,
+                          ),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          mediaLabel,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: _CourseDetailScreenState._accent,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11,
+                          ),
                         ),
                       ),
-                    )
-                  : Image.asset(
-                      lesson.imagePath,
-                      fit: BoxFit.cover,
-                    ),
+                      const SizedBox(width: 10),
+                      const Icon(
+                        Icons.schedule_rounded,
+                        color: _CourseDetailScreenState._accent,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        lesson.duration,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                        ),
+                      ),
+                      if (isPdf && lesson.mediaUrl.isNotEmpty) ...[
+                        const SizedBox(width: 10),
+                        const Icon(
+                          Icons.menu_book_rounded,
+                          color: _CourseDetailScreenState._accent,
+                          size: 16,
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LessonMediaPlaceholder extends StatelessWidget {
+  const _LessonMediaPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: const Color(0xFF0C1B1A),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.image_outlined,
+        color: Colors.white.withValues(alpha: 0.34),
+      ),
+    );
+  }
+}
+
+class _PdfLessonReaderScreen extends StatefulWidget {
+  const _PdfLessonReaderScreen({
+    required this.title,
+    required this.pdfUrl,
+  });
+
+  final String title;
+  final String pdfUrl;
+
+  @override
+  State<_PdfLessonReaderScreen> createState() => _PdfLessonReaderScreenState();
+}
+
+class _PdfLessonReaderScreenState extends State<_PdfLessonReaderScreen> {
+  final PdfViewerController _pdfController = PdfViewerController();
+  int _pageNumber = 1;
+  int _pageCount = 1;
+  bool _controlsVisible = true;
+  bool _annotationToolbarVisible = false;
+  bool _preparing = true;
+  double _downloadProgress = 0;
+  String? _readerError;
+  File? _cachedPdfFile;
+  PdfAnnotationMode _annotationMode = PdfAnnotationMode.none;
+  Timer? _annotationToolbarTimer;
+
+  @override
+  void dispose() {
+    _annotationToolbarTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _preparePdf();
+  }
+
+  Future<void> _preparePdf() async {
+    setState(() {
+      _preparing = true;
+      _readerError = null;
+      _downloadProgress = 0;
+    });
+
+    final client = http.Client();
+
+    try {
+      final directory = await getTemporaryDirectory();
+      final cacheFile = File(
+        '${directory.path}/${_cacheFileName(widget.pdfUrl)}.pdf',
+      );
+
+      if (await cacheFile.exists() && await cacheFile.length() > 0) {
+        if (!mounted) return;
+        setState(() {
+          _cachedPdfFile = cacheFile;
+          _preparing = false;
+        });
+        return;
+      }
+
+      final request = http.Request('GET', Uri.parse(widget.pdfUrl));
+      final response = await client.send(request);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Failed to fetch PDF (${response.statusCode})');
+      }
+
+      final sink = cacheFile.openWrite();
+      var received = 0;
+      final total = response.contentLength ?? 0;
+
+      await for (final chunk in response.stream) {
+        sink.add(chunk);
+        received += chunk.length;
+        if (total > 0 && mounted) {
+          setState(() {
+            _downloadProgress = received / total;
+          });
+        }
+      }
+      await sink.close();
+
+      if (!mounted) return;
+      setState(() {
+        _cachedPdfFile = cacheFile;
+        _preparing = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _readerError = 'Unable to open this PDF right now.';
+        _preparing = false;
+      });
+    } finally {
+      client.close();
+    }
+  }
+
+  String _cacheFileName(String value) {
+    var hash = 0;
+    for (final codeUnit in utf8.encode(value)) {
+      hash = (hash * 31 + codeUnit) & 0x7fffffff;
+    }
+    return 'lesson_$hash';
+  }
+
+  void _setAnnotationMode(PdfAnnotationMode mode) {
+    _scheduleAnnotationToolbarHide();
+    setState(() {
+      _annotationMode = mode;
+      _pdfController.annotationMode = mode;
+    });
+  }
+
+  void _toggleAnnotationToolbar() {
+    _annotationToolbarTimer?.cancel();
+    setState(() {
+      _annotationToolbarVisible = !_annotationToolbarVisible;
+    });
+    if (_annotationToolbarVisible) {
+      _scheduleAnnotationToolbarHide();
+    }
+  }
+
+  void _scheduleAnnotationToolbarHide() {
+    _annotationToolbarTimer?.cancel();
+    _annotationToolbarTimer = Timer(const Duration(minutes: 1), () {
+      if (!mounted) return;
+      setState(() {
+        _annotationToolbarVisible = false;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF020707),
+      body: _buildBody(),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_preparing) {
+      return Center(
+        child: Container(
+          width: 240,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color(0xFF091516),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(
+                width: 32,
+                height: 32,
+                child: CircularProgressIndicator(
+                  color: _CourseDetailScreenState._accent,
+                  strokeWidth: 3,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Preparing reader',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _downloadProgress > 0
+                    ? 'Downloading ${(100 * _downloadProgress).toStringAsFixed(0)}%'
+                    : 'Loading your book...',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.72),
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_readerError != null || _cachedPdfFile == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.menu_book_rounded,
+                color: Colors.white54,
+                size: 40,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                _readerError ?? 'Unable to open this PDF right now.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _preparePdf,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _CourseDetailScreenState._accent,
+                  foregroundColor: const Color(0xFF021010),
+                ),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              setState(() {
+                _controlsVisible = !_controlsVisible;
+              });
+            },
+            child: SfPdfViewer.file(
+              _cachedPdfFile!,
+              controller: _pdfController,
+              canShowPaginationDialog: false,
+              canShowScrollHead: false,
+              enableDoubleTapZooming: true,
+              pageSpacing: 0,
+              maxZoomLevel: 4,
+              scrollDirection: PdfScrollDirection.horizontal,
+              pageLayoutMode: PdfPageLayoutMode.single,
+              onDocumentLoaded: (details) {
+                _pdfController.zoomLevel = 1;
+                if (!mounted) return;
+                setState(() {
+                  _pageCount = details.document.pages.count;
+                  _pageNumber = 1;
+                });
+              },
+              onPageChanged: (details) {
+                if (!mounted) return;
+                setState(() {
+                  _pageNumber = details.newPageNumber;
+                });
+              },
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  lesson.title,
-                  style: textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    height: 1.3,
+        ),
+        AnimatedPositioned(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          left: 0,
+          right: 0,
+          top: _controlsVisible ? 0 : -110,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.58),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  lesson.description,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.68),
-                    height: 1.5,
-                    fontSize: 12,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
                   ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.schedule_rounded,
-                      color: _CourseDetailScreenState._accent,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      lesson.duration,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                  ],
+                      Expanded(
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed:
+                            _pageNumber > 1 ? _pdfController.previousPage : null,
+                        icon: const Icon(
+                          Icons.chevron_left_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                      Text(
+                        '$_pageNumber / $_pageCount',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed:
+                            _pageNumber < _pageCount ? _pdfController.nextPage : null,
+                        icon: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 14,
+          bottom: 18,
+          child: SafeArea(
+            top: false,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                  width: _annotationToolbarVisible ? 0 : 44,
+                  height: 44,
+                  child: _annotationToolbarVisible
+                      ? const SizedBox.shrink()
+                      : Material(
+                          color: Colors.black.withValues(alpha: 0.42),
+                          elevation: 0,
+                          borderRadius: BorderRadius.circular(999),
+                          child: InkWell(
+                            onTap: _toggleAnnotationToolbar,
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Colors.white.withValues(alpha: 0.08),
+                                    Colors.white.withValues(alpha: 0.03),
+                                  ],
+                                ),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.20),
+                                    blurRadius: 14,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.edit_note_rounded,
+                                color: Color(0xFFD9FDFC),
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                  child: _annotationToolbarVisible
+                      ? Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.58),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.08),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _AnnotationChip(
+                                    label: 'Read',
+                                    icon: Icons.menu_book_rounded,
+                                    selected:
+                                        _annotationMode == PdfAnnotationMode.none,
+                                    onTap: () =>
+                                        _setAnnotationMode(PdfAnnotationMode.none),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _AnnotationChip(
+                                    label: 'Highlight',
+                                    icon: Icons.highlight_alt_rounded,
+                                    selected: _annotationMode ==
+                                        PdfAnnotationMode.highlight,
+                                    onTap: () => _setAnnotationMode(
+                                      PdfAnnotationMode.highlight,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _AnnotationChip(
+                                    label: 'Underline',
+                                    icon: Icons.format_underline_rounded,
+                                    selected: _annotationMode ==
+                                        PdfAnnotationMode.underline,
+                                    onTap: () => _setAnnotationMode(
+                                      PdfAnnotationMode.underline,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _AnnotationChip(
+                                    label: 'Note',
+                                    icon: Icons.sticky_note_2_outlined,
+                                    selected: _annotationMode ==
+                                        PdfAnnotationMode.stickyNote,
+                                    onTap: () => _setAnnotationMode(
+                                      PdfAnnotationMode.stickyNote,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      onTap: _toggleAnnotationToolbar,
+                                      borderRadius: BorderRadius.circular(999),
+                                      child: Container(
+                                        width: 38,
+                                        height: 38,
+                                        alignment: Alignment.center,
+                                        child: const Icon(
+                                          Icons.close_rounded,
+                                          color: Colors.white70,
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
                 ),
               ],
             ),
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+class _AnnotationChip extends StatelessWidget {
+  const _AnnotationChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? _CourseDetailScreenState._accent.withValues(alpha: 0.18)
+              : Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected
+                ? _CourseDetailScreenState._accent.withValues(alpha: 0.8)
+                : Colors.white.withValues(alpha: 0.08),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: selected
+                  ? _CourseDetailScreenState._accent
+                  : Colors.white70,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: selected
+                    ? _CourseDetailScreenState._accent
+                    : Colors.white70,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1004,12 +1724,16 @@ class _LessonItem {
     required this.title,
     required this.description,
     required this.duration,
+    required this.mediaType,
+    required this.mediaUrl,
   });
 
   final String imagePath;
   final String title;
   final String description;
   final String duration;
+  final String mediaType;
+  final String mediaUrl;
 }
 
 class _ReviewItem {

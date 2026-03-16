@@ -19,20 +19,52 @@
       <div class="grid cards-2">
         <div class="card">
           <h3>Add Lesson</h3>
-          <p class="muted">Each lesson includes video, audio, and thumbnail.</p>
-          <form method="post">
-            <label>Lesson Name</label>
-            <input name="name" type="text" required />
-            <label>Description</label>
-            <textarea name="description" placeholder="Short lesson summary"></textarea>
-            <label>Duration</label>
-            <input name="duration" type="text" placeholder="12 min" required />
-            <label>Video URL</label>
-            <input name="video_url" type="text" placeholder="https://..." />
-            <label>Audio URL</label>
-            <input name="audio_url" type="text" placeholder="https://..." />
-            <label>Thumbnail URL</label>
-            <input name="thumbnail_url" type="text" placeholder="https://..." />
+          <p class="muted">
+            This course is set to <strong>{{ course["course_type"]|upper }}</strong>.
+            Upload lesson file, thumbnail, heading, description and duration.
+          </p>
+          <form method="post" enctype="multipart/form-data">
+            <div class="form-grid">
+              <div class="field full">
+                <label>Lesson Heading</label>
+                <input name="name" type="text" required />
+              </div>
+              <div class="field">
+                <label>Media Type</label>
+                <select name="media_type" id="lesson-media-type">
+                  <option value="video">Video</option>
+                  <option value="audio">Audio</option>
+                  <option value="pdf">PDF</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Duration / Pages</label>
+                <input
+                  id="lesson-duration-input"
+                  name="duration"
+                  type="text"
+                  placeholder="Auto duration after upload"
+                />
+              </div>
+              <div class="field full">
+                <label>Description</label>
+                <textarea name="description" placeholder="Short lesson summary"></textarea>
+              </div>
+              <div class="field full">
+                <label id="lesson-media-label">Video File</label>
+                <input
+                  id="lesson-media-file"
+                  name="media_file"
+                  type="file"
+                  accept="video/*"
+                  required
+                />
+              </div>
+              <div class="field full">
+                <label>Lesson Thumbnail</label>
+                <input name="thumbnail_image" type="file" accept="image/*" />
+              </div>
+            </div>
             <button class="btn" type="submit">Save Lesson</button>
             {% if error %}
               <div class="error">{{ error }}</div>
@@ -45,22 +77,24 @@
             <thead>
               <tr>
                 <th>Name</th>
+                <th>Type</th>
                 <th>Duration</th>
-                <th>Video</th>
-                <th>Audio</th>
+                <th>Media</th>
+                <th>Thumbnail</th>
               </tr>
             </thead>
             <tbody>
               {% for lesson in lessons %}
                 <tr>
                   <td>{{ lesson["name"] }}</td>
+                  <td>{{ lesson["media_type"]|upper }}</td>
                   <td>{{ lesson["duration"] }}</td>
-                  <td class="muted">{{ lesson["video_url"] }}</td>
-                  <td class="muted">{{ lesson["audio_url"] }}</td>
+                  <td class="muted">{{ lesson["media_url"] or lesson["video_url"] or lesson["audio_url"] }}</td>
+                  <td class="muted">{{ lesson["thumbnail_url"] or "Not set" }}</td>
                 </tr>
               {% else %}
                 <tr>
-                  <td colspan="4" class="muted">No lessons yet.</td>
+                  <td colspan="5" class="muted">No lessons yet.</td>
                 </tr>
               {% endfor %}
             </tbody>
@@ -69,4 +103,95 @@
       </div>
     </main>
   </div>
+{% endblock %}
+{% block extra_scripts %}
+  <script>
+    const lessonMediaType = document.getElementById('lesson-media-type');
+    const lessonMediaLabel = document.getElementById('lesson-media-label');
+    const lessonMediaFile = document.getElementById('lesson-media-file');
+    const lessonDurationInput = document.getElementById('lesson-duration-input');
+
+    function updateLessonMediaField() {
+      if (lessonMediaType.value === 'audio') {
+        lessonMediaLabel.textContent = 'Audio File';
+        lessonMediaFile.setAttribute('accept', 'audio/*');
+        lessonDurationInput.placeholder = 'Auto duration after upload';
+        return;
+      }
+      if (lessonMediaType.value === 'pdf') {
+        lessonMediaLabel.textContent = 'PDF File';
+        lessonMediaFile.setAttribute('accept', '.pdf,application/pdf');
+        lessonDurationInput.placeholder = 'Auto pages after upload';
+        return;
+      }
+      lessonMediaLabel.textContent = 'Video File';
+      lessonMediaFile.setAttribute('accept', 'video/*');
+      lessonDurationInput.placeholder = 'Auto duration after upload';
+    }
+
+    async function formatDurationFromFile(file) {
+      return new Promise((resolve, reject) => {
+        const media = document.createElement(file.type.startsWith('audio/') ? 'audio' : 'video');
+        media.preload = 'metadata';
+        media.onloadedmetadata = () => {
+          const totalSeconds = Math.round(media.duration || 0);
+          URL.revokeObjectURL(media.src);
+          if (!totalSeconds) {
+            resolve('');
+            return;
+          }
+          const hours = Math.floor(totalSeconds / 3600);
+          const minutes = Math.floor((totalSeconds % 3600) / 60);
+          const seconds = totalSeconds % 60;
+          if (hours > 0) {
+            resolve(`${hours}h ${minutes}m`);
+            return;
+          }
+          if (minutes > 0) {
+            resolve(seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes} min`);
+            return;
+          }
+          resolve(`${seconds}s`);
+        };
+        media.onerror = () => {
+          URL.revokeObjectURL(media.src);
+          reject(new Error('Unable to read media metadata.'));
+        };
+        media.src = URL.createObjectURL(file);
+      });
+    }
+
+    async function formatPdfPages(file) {
+      const pdfjsModule = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs');
+      pdfjsModule.GlobalWorkerOptions.workerSrc =
+        'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs';
+      const buffer = await file.arrayBuffer();
+      const pdf = await pdfjsModule.getDocument({ data: buffer }).promise;
+      return `${pdf.numPages} pages`;
+    }
+
+    async function captureLessonMeta() {
+      const file = lessonMediaFile.files[0];
+      if (!file) return;
+
+      lessonDurationInput.value = 'Detecting...';
+      try {
+        if (lessonMediaType.value === 'pdf') {
+          lessonDurationInput.value = await formatPdfPages(file);
+          return;
+        }
+        lessonDurationInput.value = await formatDurationFromFile(file);
+      } catch (_error) {
+        lessonDurationInput.value = '';
+      }
+    }
+
+    lessonMediaType.value = '{{ course["course_type"] }}';
+    lessonMediaType.addEventListener('change', () => {
+      updateLessonMediaField();
+      captureLessonMeta();
+    });
+    lessonMediaFile.addEventListener('change', captureLessonMeta);
+    updateLessonMediaField();
+  </script>
 {% endblock %}

@@ -207,16 +207,46 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<Course> _strategyCoursesFromBackend() {
     if (_remoteCourses.isEmpty) return const [];
-    final headingMatches = _remoteCourses
-        .where((course) =>
-            course.heading.toLowerCase() == 'strategy creation courses')
-        .toList();
-    if (headingMatches.isNotEmpty) {
-      return headingMatches;
-    }
-    return _remoteCourses
-        .where((course) => course.category.toLowerCase() == 'algo')
-        .toList();
+    return _remoteCourses;
+  }
+
+  List<Course> _featuredCoursesFromBackend() {
+    if (_remoteCourses.isEmpty) return const [];
+    return _remoteCourses.where((course) => course.isFeatured).toList();
+  }
+
+  List<Course> _brokerCoursesFromBackend() {
+    if (_remoteCourses.isEmpty) return const [];
+    return _remoteCourses.where((course) {
+      final combined = [
+        course.heading,
+        course.title,
+        course.category,
+        course.description,
+      ].join(' ').toLowerCase();
+      return combined.contains('broker') ||
+          combined.contains('api') ||
+          combined.contains('dhan') ||
+          combined.contains('zerodha') ||
+          combined.contains('angel');
+    }).toList();
+  }
+
+  List<Course> _investorCoursesFromBackend() {
+    if (_remoteCourses.isEmpty) return const [];
+    return _remoteCourses.where((course) {
+      final combined = [
+        course.heading,
+        course.title,
+        course.category,
+        course.description,
+      ].join(' ').toLowerCase();
+      return combined.contains('investor') ||
+          combined.contains('iepf') ||
+          combined.contains('share') ||
+          combined.contains('demat') ||
+          combined.contains('dematerial');
+    }).toList();
   }
 
   @override
@@ -465,33 +495,48 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 12),
                     SizedBox(
                       height: 244,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          _FeaturedCourseCard(
-                            imagePath: _featuredCourseImages[0],
-                            title: 'Stock Markets Made Easy',
-                            rating: '4.4',
-                            learners: '328679 Learners',
-                            onTap: () => widget.onOpenCourse(null),
-                          ),
-                          const SizedBox(width: 14),
-                          _FeaturedCourseCard(
-                            imagePath: _featuredCourseImages[1],
-                            title: 'Masterclass on Price Action Trading',
-                            rating: '4.7',
-                            learners: '5366 Learners',
-                            onTap: () => widget.onOpenCourse(null),
-                          ),
-                          const SizedBox(width: 14),
-                          _FeaturedCourseCard(
-                            imagePath: _featuredCourseImages[2],
-                            title: 'Profitable Trading Setups',
-                            rating: '4.7',
-                            learners: '2145 Learners',
-                            onTap: () => widget.onOpenCourse(null),
-                          ),
-                        ],
+                      child: Builder(
+                        builder: (context) {
+                          final featuredCourses = _featuredCoursesFromBackend();
+                          if (featuredCourses.isNotEmpty) {
+                            return ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: featuredCourses.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: 14),
+                              itemBuilder: (context, index) {
+                                final course = featuredCourses[index];
+                                final imageUrl =
+                                    _courseBackend.resolveImageUrl(
+                                  course.coverImage,
+                                );
+                                return _FeaturedCourseCard(
+                                  imagePath: imageUrl.isEmpty
+                                      ? _featuredCourseImages[
+                                          index % _featuredCourseImages.length]
+                                      : imageUrl,
+                                  title: course.title,
+                                  rating: course.level.isEmpty
+                                      ? course.category
+                                      : course.level,
+                                  learners: course.duration.isEmpty
+                                      ? 'Featured Course'
+                                      : course.duration,
+                                  onTap: () => widget.onOpenCourse(course.id),
+                                );
+                              },
+                            );
+                          }
+                          return ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: 3,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 14),
+                            itemBuilder: (context, index) {
+                              return const _FeaturedCoursePlaceholderCard();
+                            },
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -562,18 +607,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           }
                           return ListView.separated(
                             scrollDirection: Axis.horizontal,
-                            itemCount: _strategyCourses.length,
+                            itemCount: 3,
                             separatorBuilder: (_, __) =>
                                 const SizedBox(width: 14),
                             itemBuilder: (context, index) {
-                              final course = _strategyCourses[index];
-                              return _StrategyCourseCard(
-                                imagePath: _strategyImages[index],
-                                title: course.title,
-                                description: course.description,
-                                meta: course.meta,
-                                onTap: () => widget.onOpenCourse(null),
-                              );
+                              return const _StrategyCoursePlaceholderCard();
                             },
                           );
                         },
@@ -606,26 +644,52 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Column(
-                      children: List.generate(
-                        _brokerCourses.length,
-                        (index) {
-                          final course = _brokerCourses[index];
-                          return Padding(
-                            padding: EdgeInsets.only(
-                              bottom:
-                                  index == _brokerCourses.length - 1 ? 0 : 12,
-                            ),
-                            child: _BrokerCourseCard(
-                              imagePath: course.imagePath,
-                              title: course.title,
-                              description: course.description,
-                              meta: course.meta,
-                              onTap: () => widget.onOpenCourse(null),
+                    Builder(
+                      builder: (context) {
+                        final brokerCourses = _brokerCoursesFromBackend();
+                        if (brokerCourses.isNotEmpty) {
+                          return Column(
+                            children: List.generate(
+                              brokerCourses.length,
+                              (index) {
+                                final course = brokerCourses[index];
+                                final imageUrl = _courseBackend.resolveImageUrl(
+                                  course.coverImage,
+                                );
+                                return Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom:
+                                        index == brokerCourses.length - 1
+                                            ? 0
+                                            : 12,
+                                  ),
+                                  child: _BrokerCourseCard(
+                                    imagePath: imageUrl.isEmpty
+                                        ? _brokerImages[
+                                            index % _brokerImages.length]
+                                        : imageUrl,
+                                    title: course.title,
+                                    description: course.description,
+                                    meta: course.duration.isEmpty
+                                        ? course.level
+                                        : course.duration,
+                                    onTap: () => widget.onOpenCourse(course.id),
+                                  ),
+                                );
+                              },
                             ),
                           );
-                        },
-                      ),
+                        }
+                        return const Column(
+                          children: [
+                            _BrokerCoursePlaceholderCard(),
+                            SizedBox(height: 12),
+                            _BrokerCoursePlaceholderCard(),
+                            SizedBox(height: 12),
+                            _BrokerCoursePlaceholderCard(),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 24),
                     Row(
@@ -656,18 +720,43 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 12),
                     SizedBox(
                       height: 262,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _investorTopics.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 14),
-                        itemBuilder: (context, index) {
-                          final topic = _investorTopics[index];
-                          return _InvestorTopicCard(
-                            imagePath: topic.imagePath,
-                            title: topic.title,
-                            description: topic.description,
-                            meta: topic.meta,
-                            onTap: () => widget.onOpenCourse(null),
+                      child: Builder(
+                        builder: (context) {
+                          final investorCourses = _investorCoursesFromBackend();
+                          if (investorCourses.isNotEmpty) {
+                            return ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: investorCourses.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: 14),
+                              itemBuilder: (context, index) {
+                                final course = investorCourses[index];
+                                final imageUrl = _courseBackend.resolveImageUrl(
+                                  course.coverImage,
+                                );
+                                return _InvestorTopicCard(
+                                  imagePath: imageUrl.isEmpty
+                                      ? _investorImages[
+                                          index % _investorImages.length]
+                                      : imageUrl,
+                                  title: course.title,
+                                  description: course.description,
+                                  meta: course.duration.isEmpty
+                                      ? course.level
+                                      : course.duration,
+                                  onTap: () => widget.onOpenCourse(course.id),
+                                );
+                              },
+                            );
+                          }
+                          return ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: 3,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 14),
+                            itemBuilder: (context, index) {
+                              return const _InvestorTopicPlaceholderCard();
+                            },
                           );
                         },
                       ),
@@ -1138,6 +1227,8 @@ class _FeaturedCourseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isNetwork = imagePath.startsWith('http://') ||
+        imagePath.startsWith('https://');
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
@@ -1152,10 +1243,19 @@ class _FeaturedCourseCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
               ),
               clipBehavior: Clip.antiAlias,
-              child: Image.asset(
-                imagePath,
-                fit: BoxFit.cover,
-              ),
+              child: isNetwork
+                  ? Image.network(
+                      imagePath,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Image.asset(
+                        'assets/images/featured/feature_course_stock_market_made.png',
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  : Image.asset(
+                      imagePath,
+                      fit: BoxFit.cover,
+                    ),
             ),
             const SizedBox(height: 12),
             Row(
@@ -1186,6 +1286,152 @@ class _FeaturedCourseCard extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                     height: 1.3,
                   ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeaturedCoursePlaceholderCard extends StatelessWidget {
+  const _FeaturedCoursePlaceholderCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 240,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 140,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFF102425),
+                  Color(0xFF162F31),
+                ],
+              ),
+              border: Border.all(color: const Color(0xFF214244)),
+            ),
+            child: Center(
+              child: Icon(
+                Icons.auto_awesome_mosaic_rounded,
+                color: Colors.white.withValues(alpha: 0.30),
+                size: 34,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: 110,
+            height: 12,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: 190,
+            height: 16,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: 150,
+            height: 16,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StrategyCoursePlaceholderCard extends StatelessWidget {
+  const _StrategyCoursePlaceholderCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 240,
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF101F39),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFF22385D)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 122,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF15284A),
+                    Color(0xFF1D365E),
+                  ],
+                ),
+              ),
+              child: Center(
+                child: Icon(
+                  Icons.show_chart_rounded,
+                  color: Colors.white.withValues(alpha: 0.24),
+                  size: 34,
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: 94,
+              height: 12,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: 170,
+              height: 16,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              width: 200,
+              height: 12,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              width: 150,
+              height: 12,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(999),
+              ),
             ),
           ],
         ),
@@ -1311,17 +1557,17 @@ class _StrategyCourseCard extends StatelessWidget {
                     ),
               ),
               const SizedBox(height: 8),
-              const Row(
+              Row(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.star_rounded,
                     color: Color(0xFFD6D7DB),
                     size: 16,
                   ),
-                  SizedBox(width: 4),
+                  const SizedBox(width: 4),
                   Text(
-                    '4.8 Strategy course',
-                    style: TextStyle(
+                    meta,
+                    style: const TextStyle(
                       color: Color(0xFFD6D7DB),
                       fontSize: 12,
                     ),
@@ -1353,6 +1599,8 @@ class _BrokerCourseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isNetwork = imagePath.startsWith('http://') ||
+        imagePath.startsWith('https://');
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
@@ -1373,10 +1621,19 @@ class _BrokerCourseCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               clipBehavior: Clip.antiAlias,
-              child: Image.asset(
-                imagePath,
-                fit: BoxFit.cover,
-              ),
+              child: isNetwork
+                  ? Image.network(
+                      imagePath,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Image.asset(
+                        'assets/images/broker/dhan_logo.jpeg',
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  : Image.asset(
+                      imagePath,
+                      fit: BoxFit.cover,
+                    ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -1438,6 +1695,43 @@ class _BrokerCourseCard extends StatelessWidget {
   }
 }
 
+class _BrokerCoursePlaceholderCard extends StatelessWidget {
+  const _BrokerCoursePlaceholderCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF081313),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF163332)),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _HomeSkeleton(width: 58, height: 58, radius: 12),
+          SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _HomeSkeleton(width: double.infinity, height: 16),
+                SizedBox(height: 8),
+                _HomeSkeleton(width: double.infinity, height: 12),
+                SizedBox(height: 6),
+                _HomeSkeleton(width: 180, height: 12),
+                SizedBox(height: 12),
+                _HomeSkeleton(width: 110, height: 12),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _InvestorTopicCard extends StatelessWidget {
   const _InvestorTopicCard({
     required this.imagePath,
@@ -1455,6 +1749,8 @@ class _InvestorTopicCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isNetwork = imagePath.startsWith('http://') ||
+        imagePath.startsWith('https://');
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
@@ -1472,10 +1768,19 @@ class _InvestorTopicCard extends StatelessWidget {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: Image.asset(
-                      imagePath,
-                      fit: BoxFit.cover,
-                    ),
+                    child: isNetwork
+                        ? Image.network(
+                            imagePath,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Image.asset(
+                              'assets/images/investor/iepf_recovery.png',
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : Image.asset(
+                            imagePath,
+                            fit: BoxFit.cover,
+                          ),
                   ),
                   Positioned.fill(
                     child: DecoratedBox(
@@ -1534,6 +1839,55 @@ class _InvestorTopicCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _InvestorTopicPlaceholderCard extends StatelessWidget {
+  const _InvestorTopicPlaceholderCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 240,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: const [
+          _HomeSkeleton(width: 240, height: 138, radius: 14),
+          SizedBox(height: 12),
+          _HomeSkeleton(width: 90, height: 12),
+          SizedBox(height: 10),
+          _HomeSkeleton(width: 210, height: 16),
+          SizedBox(height: 8),
+          _HomeSkeleton(width: 200, height: 12),
+          SizedBox(height: 8),
+          _HomeSkeleton(width: 160, height: 12),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeSkeleton extends StatelessWidget {
+  const _HomeSkeleton({
+    required this.width,
+    required this.height,
+    this.radius = 10,
+  });
+
+  final double width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(radius),
       ),
     );
   }

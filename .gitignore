@@ -48,6 +48,7 @@ app.*.map.json
 backend/__pycache__/
 backend/.venv/
 backend/venv/
+backend/.env
 backend/rook_auth.db
 backend/static/uploads/
 *.sqlite3
