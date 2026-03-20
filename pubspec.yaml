@@ -9,11 +9,15 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_contacts: ^1.1.9+2
   flutter_html: ^3.0.0
   google_fonts: ^6.2.1
   http: ^1.5.0
   path_provider: ^2.1.5
+  share_plus: ^10.1.2
   syncfusion_flutter_pdfviewer: ^28.2.12
+  url_launcher: ^6.3.1
+  video_player: ^2.9.5
 
 dev_dependencies:
   flutter_test:
@@ -31,3 +35,4 @@ flutter:
     - assets/images/investor/
     - assets/images/auth/
     - assets/images/auth/steps/
+    - assets/videos/

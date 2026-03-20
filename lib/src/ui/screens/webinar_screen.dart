@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:rook_academy_ui/src/ui/services/app_share_service.dart';
 
 class WebinarScreen extends StatefulWidget {
   const WebinarScreen({super.key});
@@ -76,6 +77,24 @@ class _WebinarScreenState extends State<WebinarScreen> {
     ),
   ];
 
+  Future<void> _shareWebinar(_WebinarItem item) async {
+    final shareText = StringBuffer()
+      ..writeln('Join this webinar on RATTLE SCHOOL')
+      ..writeln()
+      ..writeln(item.title)
+      ..writeln('${item.date} • ${item.time}')
+      ..writeln('Duration: ${item.duration}')
+      ..writeln('Speaker: ${item.speaker}')
+      ..writeln()
+      ..writeln(item.subtitle);
+
+    await AppShareService.showShareOptions(
+      context,
+      title: item.title,
+      message: shareText.toString().trim(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -142,9 +161,12 @@ class _WebinarScreenState extends State<WebinarScreen> {
                         ),
                       ),
                       const Spacer(),
-                      const Icon(
-                        Icons.live_tv_rounded,
-                        color: Color(0xFF1ED5D0),
+                      IconButton(
+                        onPressed: () => _shareWebinar(_upcoming.first),
+                        icon: const Icon(
+                          Icons.share_outlined,
+                          color: Color(0xFF1ED5D0),
+                        ),
                       ),
                     ],
                   ),
@@ -328,7 +350,12 @@ class _WebinarScreenState extends State<WebinarScreen> {
               ],
             ),
             const SizedBox(height: 14),
-            ...items.map((item) => _WebinarCard(item: item)),
+            ...items.map(
+              (item) => _WebinarCard(
+                item: item,
+                onShare: () => _shareWebinar(item),
+              ),
+            ),
             const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.all(18),
@@ -469,9 +496,11 @@ class _WebinarMetric extends StatelessWidget {
 class _WebinarCard extends StatelessWidget {
   const _WebinarCard({
     required this.item,
+    required this.onShare,
   });
 
   final _WebinarItem item;
+  final VoidCallback onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -555,9 +584,12 @@ class _WebinarCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              const Icon(
-                Icons.more_horiz_rounded,
-                color: Color(0xFF8FA3A1),
+              IconButton(
+                onPressed: onShare,
+                icon: const Icon(
+                  Icons.share_outlined,
+                  color: Color(0xFF8FA3A1),
+                ),
               ),
             ],
           ),

@@ -180,7 +180,8 @@ class _CategoryExplorerScreenState extends State<CategoryExplorerScreen> {
         _remoteCourses = courses;
         _loading = false;
       });
-    } catch (_) {
+    } catch (error) {
+      debugPrint('CategoryExplorerScreen course load failed: $error');
       if (!mounted) return;
       setState(() => _loading = false);
     }

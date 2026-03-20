@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:rook_academy_ui/src/auth/controllers/auth_controller.dart';
 import 'package:rook_academy_ui/src/auth/models/auth_user.dart';
+import 'package:rook_academy_ui/src/data/services/learning_progress_store.dart';
+import 'package:rook_academy_ui/src/ui/screens/contacts_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
-    required this.user,
-    required this.onLogout,
+    required this.controller,
+    required this.initialUser,
   });
 
-  final AuthUser user;
-  final Future<void> Function() onLogout;
+  final AuthController controller;
+  final AuthUser initialUser;
 
   static const Color _bg = Color(0xFF030808);
   static const Color _panel = Color(0xFF081414);
@@ -21,304 +24,515 @@ class ProfileScreen extends StatelessWidget {
   static const Color _gold = Color(0xFFF0C36A);
 
   @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  late AuthUser _user;
+  bool _editing = false;
+  bool _loading = true;
+  int _activeCourses = 0;
+  int _completionRate = 0;
+
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _addressController;
+  late final TextEditingController _trackController;
+  late final TextEditingController _levelController;
+  late final TextEditingController _weeklyController;
+  late final TextEditingController _certificatesController;
+
+  @override
+  void initState() {
+    super.initState();
+    _user = widget.initialUser;
+    _nameController = TextEditingController(text: _user.name);
+    _emailController = TextEditingController(text: _displayEmail(_user.email));
+    _addressController = TextEditingController(text: _user.address);
+    _trackController = TextEditingController(text: _user.currentTrack);
+    _levelController = TextEditingController(text: _user.learnerLevel);
+    _weeklyController = TextEditingController(text: _user.weeklyCommitment);
+    _certificatesController =
+        TextEditingController(text: _user.certificatesEarned.toString());
+    _loadProfile();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _addressController.dispose();
+    _trackController.dispose();
+    _levelController.dispose();
+    _weeklyController.dispose();
+    _certificatesController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadProfile() async {
+    await widget.controller.refreshProfile();
+    final refreshed = widget.controller.user ?? widget.initialUser;
+    final progress = await LearningProgressStore.instance.loadEntries(
+      refreshed.phone,
+    );
+    final activeCourses = progress.map((entry) => entry.courseId).toSet().length;
+    final completionRate = progress.isEmpty
+        ? 0
+        : (progress
+                    .where((entry) => entry.isCompleted)
+                    .length /
+                progress.length *
+                100)
+            .round();
+    if (!mounted) return;
+    setState(() {
+      _user = refreshed;
+      _nameController.text = refreshed.name;
+      _emailController.text = _displayEmail(refreshed.email);
+      _addressController.text = refreshed.address;
+      _trackController.text = refreshed.currentTrack;
+      _levelController.text = refreshed.learnerLevel;
+      _weeklyController.text = refreshed.weeklyCommitment;
+      _certificatesController.text = refreshed.certificatesEarned.toString();
+      _activeCourses = activeCourses;
+      _completionRate = completionRate;
+      _loading = false;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final contactValue = user.phone.isNotEmpty ? user.phone : user.email;
 
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: ProfileScreen._bg,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
-          children: [
-            Row(
-              children: [
-                _IconButtonShell(
-                  icon: Icons.arrow_back_ios_new_rounded,
-                  onTap: () => Navigator.of(context).pop(),
-                ),
-                const SizedBox(width: 14),
-                Text(
-                  'Profile',
-                  style: textTheme.titleLarge?.copyWith(
-                    color: _text,
-                    fontSize: 20,
-                  ),
-                ),
-                const Spacer(),
-                const _IconButtonShell(icon: Icons.more_horiz_rounded),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF0E3F3B),
-                    Color(0xFF071716),
-                  ],
-                ),
-                border: Border.all(color: _stroke),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : ListenableBuilder(
+                listenable: widget.controller,
+                builder: (context, _) {
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
                     children: [
-                      Container(
-                        width: 76,
-                        height: 76,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.12),
+                      Row(
+                        children: [
+                          _IconButtonShell(
+                            icon: Icons.arrow_back_ios_new_rounded,
+                            onTap: () => Navigator.of(context).pop(),
                           ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          _initials(user.name),
-                          style: textTheme.headlineMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
+                          const SizedBox(width: 14),
+                          Text(
+                            'Profile',
+                            style: textTheme.titleLarge?.copyWith(
+                              color: ProfileScreen._text,
+                              fontSize: 20,
+                            ),
                           ),
+                          const Spacer(),
+                          _IconButtonShell(
+                            icon: _editing
+                                ? Icons.close_rounded
+                                : Icons.edit_outlined,
+                            onTap: () => setState(() => _editing = !_editing),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      _buildHeader(textTheme),
+                      const SizedBox(height: 18),
+                      _SectionCard(
+                        title: 'Personal Details',
+                        trailing: _editing
+                            ? TextButton(
+                                onPressed: widget.controller.isBusy
+                                    ? null
+                                    : _saveProfile,
+                                child: const Text('Save'),
+                              )
+                            : null,
+                        child: Column(
+                          children: [
+                            _editing
+                                ? _EditableRow(
+                                    icon: Icons.person_outline_rounded,
+                                    label: 'Full Name',
+                                    controller: _nameController,
+                                  )
+                                : _InfoRow(
+                                    icon: Icons.person_outline_rounded,
+                                    label: 'Full Name',
+                                    value: _displayValue(_user.name),
+                                  ),
+                            _editing
+                                ? _EditableRow(
+                                    icon: Icons.home_work_outlined,
+                                    label: 'Address',
+                                    controller: _addressController,
+                                  )
+                                : _InfoRow(
+                                    icon: Icons.home_work_outlined,
+                                    label: 'Address',
+                                    value: _displayValue(_user.address),
+                                  ),
+                            _InfoRow(
+                              icon: Icons.phone_outlined,
+                              label: 'Mobile',
+                              value: _displayValue(_user.phone),
+                            ),
+                            _editing
+                                ? _EditableRow(
+                                    icon: Icons.mail_outline_rounded,
+                                    label: 'Email',
+                                    controller: _emailController,
+                                  )
+                                : _InfoRow(
+                                    icon: Icons.mail_outline_rounded,
+                                    label: 'Email',
+                                    value: _displayValue(_user.email),
+                                  ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
+                      const SizedBox(height: 16),
+                      _SectionCard(
+                        title: 'Learning Profile',
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    user.name.isNotEmpty ? user.name : 'Ajay Gupta',
-                                    style: textTheme.headlineMedium?.copyWith(
-                                      color: Colors.white,
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.w700,
+                            _InfoRow(
+                              icon: Icons.menu_book_outlined,
+                              label: 'Current Track',
+                              value: _displayValue(_user.currentTrack),
+                            ),
+                            _InfoRow(
+                              icon: Icons.school_outlined,
+                              label: 'Level',
+                              value: _displayValue(_user.learnerLevel),
+                            ),
+                            _InfoRow(
+                              icon: Icons.workspace_premium_outlined,
+                              label: 'Certificates Earned',
+                              value: _user.certificatesEarned == 0
+                                  ? ''
+                                  : _user.certificatesEarned.toString(),
+                            ),
+                            _InfoRow(
+                              icon: Icons.schedule_outlined,
+                              label: 'Weekly Commitment',
+                              value: _displayValue(_user.weeklyCommitment),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      _SectionCard(
+                        title: 'Account Summary',
+                        child: Column(
+                          children: [
+                            _InfoRow(
+                              icon: Icons.play_circle_outline,
+                              label: 'Active Courses',
+                              value: _activeCourses.toString(),
+                            ),
+                            _InfoRow(
+                              icon: Icons.analytics_outlined,
+                              label: 'Completion Rate',
+                              value: '$_completionRate%',
+                            ),
+                            _InfoRow(
+                              icon: Icons.badge_outlined,
+                              label: 'Member Profile',
+                              value: _user.learnerLevel.isEmpty
+                                  ? ''
+                                  : '${_user.learnerLevel} learner',
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      _SectionCard(
+                        title: 'Device Access',
+                        child: Column(
+                          children: [
+                            _InfoRow(
+                              icon: Icons.contact_phone_outlined,
+                              label: 'Contacts',
+                              value: 'Open contacts after user permission',
+                            ),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => const ContactsScreen(),
                                     ),
-                                  ),
-                                ),
-                                Container(
+                                  );
+                                },
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: ProfileScreen._accent,
+                                  foregroundColor: const Color(0xFF041615),
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
+                                    vertical: 16,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: _gold.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    'Gold Member',
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: _gold,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 11,
-                                    ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
                                   ),
                                 ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              user.email.isNotEmpty
-                                  ? user.email
-                                  : 'ajay@rattleacademy.com',
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: Colors.white.withValues(alpha: 0.82),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              contactValue.isNotEmpty ? contactValue : '+91 98765 43210',
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: _muted,
+                                icon: const Icon(Icons.contacts_rounded),
+                                label: const Text('Open My Contacts'),
                               ),
                             ),
                           ],
                         ),
                       ),
+                      if (widget.controller.errorMessage != null) ...[
+                        const SizedBox(height: 16),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFEFE8),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Text(
+                            widget.controller.errorMessage!,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: const Color(0xFF9C3F1E),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: widget.controller.isBusy ? null : _logout,
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFFE16D77)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 18),
+                          ),
+                          icon: const Icon(
+                            Icons.logout_rounded,
+                            color: Color(0xFFFF8C96),
+                          ),
+                          label: Text(
+                            'Log Out',
+                            style: textTheme.titleMedium?.copyWith(
+                              color: const Color(0xFFFF8C96),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: const [
-                      Expanded(
-                        child: _MetricTile(
-                          value: '12',
-                          label: 'Active Courses',
-                        ),
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: _MetricTile(
-                          value: '07',
-                          label: 'Certificates',
-                        ),
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: _MetricTile(
-                          value: '89%',
-                          label: 'Completion',
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                  );
+                },
               ),
-            ),
-            const SizedBox(height: 18),
-            const _SectionCard(
-              title: 'Personal Details',
-              child: Column(
-                children: [
-                  _InfoRow(
-                    icon: Icons.person_outline_rounded,
-                    label: 'Full Name',
-                    value: 'Ajay Gupta',
-                  ),
-                  _InfoRow(
-                    icon: Icons.home_work_outlined,
-                    label: 'Address',
-                    value: 'Bhopal, Madhya Pradesh, India',
-                  ),
-                  _InfoRow(
-                    icon: Icons.phone_outlined,
-                    label: 'Mobile',
-                    value: '+91 98765 43210',
-                  ),
-                  _InfoRow(
-                    icon: Icons.mail_outline_rounded,
-                    label: 'Email',
-                    value: 'ajay@rattleacademy.com',
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            const _SectionCard(
-              title: 'Subscription',
-              child: Column(
-                children: [
-                  _HighlightTile(
-                    icon: Icons.workspace_premium_outlined,
-                    title: 'Rattle Pro Annual Plan',
-                    subtitle: 'Active until Mar 28, 2027',
-                    tag: 'Active',
-                  ),
-                  SizedBox(height: 12),
-                  _HighlightTile(
-                    icon: Icons.calendar_month_outlined,
-                    title: 'Renewal Cycle',
-                    subtitle: 'Auto-renewal enabled on Mar 28, 2027',
-                  ),
-                  SizedBox(height: 12),
-                  _HighlightTile(
-                    icon: Icons.payments_outlined,
-                    title: 'Billing',
-                    subtitle: 'UPI / Card billing configured successfully',
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            const _SectionCard(
-              title: 'Learning Profile',
-              child: Column(
-                children: [
-                  _InfoRow(
-                    icon: Icons.menu_book_outlined,
-                    label: 'Current Track',
-                    value: 'Technical Analysis Mastery',
-                  ),
-                  _InfoRow(
-                    icon: Icons.school_outlined,
-                    label: 'Level',
-                    value: 'Intermediate Learner',
-                  ),
-                  _InfoRow(
-                    icon: Icons.workspace_premium_outlined,
-                    label: 'Certificates Earned',
-                    value: '7 verified certificates',
-                  ),
-                  _InfoRow(
-                    icon: Icons.schedule_outlined,
-                    label: 'Weekly Commitment',
-                    value: '8 hours per week',
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            const _SectionCard(
-              title: 'Account & Support',
-              child: Column(
-                children: [
-                  _MenuTile(
-                    icon: Icons.edit_outlined,
-                    title: 'Edit Profile',
-                    subtitle: 'Update your personal information',
-                  ),
-                  _MenuTile(
-                    icon: Icons.notifications_none_rounded,
-                    title: 'Notification Preferences',
-                    subtitle: 'Control promo and course reminders',
-                  ),
-                  _MenuTile(
-                    icon: Icons.lock_outline_rounded,
-                    title: 'Security',
-                    subtitle: 'Password, device sessions, and login activity',
-                  ),
-                  _MenuTile(
-                    icon: Icons.help_outline_rounded,
-                    title: 'Help Center',
-                    subtitle: 'Get support for courses and billing',
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: onLogout,
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Color(0xFFE16D77)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                ),
-                icon: const Icon(
-                  Icons.logout_rounded,
-                  color: Color(0xFFFF8C96),
-                ),
-                label: Text(
-                  'Log Out',
-                  style: textTheme.titleMedium?.copyWith(
-                    color: const Color(0xFFFF8C96),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
 
+  Widget _buildHeader(TextTheme textTheme) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF0E3F3B),
+            Color(0xFF071716),
+          ],
+        ),
+        border: Border.all(color: ProfileScreen._stroke),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 76,
+                height: 76,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  _initials(_user.name),
+                  style: textTheme.headlineMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _displayValue(_user.name),
+                            style: textTheme.headlineMedium?.copyWith(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: ProfileScreen._gold.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            _user.learnerLevel.isEmpty
+                                ? 'Learning Profile'
+                                : _user.learnerLevel,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: ProfileScreen._gold,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () => setState(() => _editing = !_editing),
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.10),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _editing
+                                      ? Icons.close_rounded
+                                      : Icons.edit_outlined,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _editing ? 'Close' : 'Edit',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _displayValue(_user.phone),
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: ProfileScreen._muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: _MetricTile(
+                  value: '$_activeCourses',
+                  label: 'Active Courses',
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _MetricTile(
+                  value: '${_user.certificatesEarned}',
+                  label: 'Certificates',
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _MetricTile(
+                  value: '$_completionRate%',
+                  label: 'Completion',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _saveProfile() async {
+    final updated = _user.copyWith(
+      name: _nameController.text.trim(),
+      email: _emailController.text.trim(),
+      address: _addressController.text.trim(),
+    );
+    final success = await widget.controller.updateProfile(updated);
+    if (!mounted || !success) return;
+    setState(() {
+      _editing = false;
+      _user = widget.controller.user ?? updated;
+    });
+  }
+
+  Future<void> _logout() async {
+    await widget.controller.signOut();
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+  }
+
+  String _displayValue(String value) {
+    return value.trim().isEmpty ? 'Not added yet' : value;
+  }
+
+  String _displayEmail(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return '';
+    final normalized = trimmed.toLowerCase();
+    if (normalized.endsWith('@rook.local') ||
+        normalized.endsWith('@placeholder.invalid')) {
+      return '';
+    }
+    return trimmed;
+  }
+
   String _initials(String name) {
     final trimmed = name.trim();
-    if (trimmed.isEmpty) return 'A';
+    if (trimmed.isEmpty) return 'P';
     final parts = trimmed.split(RegExp(r'\s+'));
     if (parts.length == 1) {
       return parts.first.substring(0, 1).toUpperCase();
@@ -359,10 +573,12 @@ class _SectionCard extends StatelessWidget {
   const _SectionCard({
     required this.title,
     required this.child,
+    this.trailing,
   });
 
   final String title;
   final Widget child;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -377,12 +593,19 @@ class _SectionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: textTheme.titleLarge?.copyWith(
-              color: ProfileScreen._text,
-              fontSize: 18,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: textTheme.titleLarge?.copyWith(
+                    color: ProfileScreen._text,
+                    fontSize: 18,
+                  ),
+                ),
+              ),
+              if (trailing != null) trailing!,
+            ],
           ),
           const SizedBox(height: 16),
           child,
@@ -494,29 +717,21 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-class _HighlightTile extends StatelessWidget {
-  const _HighlightTile({
+class _EditableRow extends StatelessWidget {
+  const _EditableRow({
     required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.tag,
+    required this.label,
+    required this.controller,
   });
 
   final IconData icon;
-  final String title;
-  final String subtitle;
-  final String? tag;
+  final String label;
+  final TextEditingController controller;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: ProfileScreen._panelSoft,
-        borderRadius: BorderRadius.circular(18),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -524,126 +739,36 @@ class _HighlightTile extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.06),
+              color: ProfileScreen._panelSoft,
               borderRadius: BorderRadius.circular(14),
             ),
             alignment: Alignment.center,
             child: Icon(icon, color: ProfileScreen._accent, size: 20),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: textTheme.titleMedium?.copyWith(
-                          color: ProfileScreen._text,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (tag != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: ProfileScreen._accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          tag!,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: ProfileScreen._accent,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                  ],
+            child: TextField(
+              controller: controller,
+              style: const TextStyle(color: ProfileScreen._text),
+              decoration: InputDecoration(
+                labelText: label,
+                labelStyle: const TextStyle(color: ProfileScreen._muted),
+                filled: true,
+                fillColor: ProfileScreen._panelSoft,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: ProfileScreen._stroke),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  subtitle,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: ProfileScreen._muted,
-                    height: 1.45,
-                  ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: ProfileScreen._stroke),
                 ),
-              ],
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: ProfileScreen._accent),
+                ),
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MenuTile extends StatelessWidget {
-  const _MenuTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: ProfileScreen._panelSoft,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, color: ProfileScreen._accent, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: textTheme.titleMedium?.copyWith(
-                    color: ProfileScreen._text,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: ProfileScreen._muted,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Icon(
-            Icons.chevron_right_rounded,
-            color: ProfileScreen._muted,
           ),
         ],
       ),

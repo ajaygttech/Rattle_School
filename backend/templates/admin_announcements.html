@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block body %}
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">Rattle <span>School</span></div>
+      <div class="nav">
+        <a href="{{ url_for('admin_dashboard') }}">Dashboard</a>
+        <a href="{{ url_for('admin_users') }}">Users</a>
+        <a href="{{ url_for('admin_courses') }}">Courses</a>
+        <a class="active" href="{{ url_for('admin_announcements') }}">Announcements</a>
+        <a href="{{ url_for('admin_logout') }}">Logout</a>
+      </div>
+    </aside>
+    <main class="content">
+      <div class="topbar">
+        <h1>Announcements</h1>
+        <div class="chip">{{ announcements|length }} total</div>
+      </div>
+
+      <div class="grid cards-2">
+        <div class="card">
+          <h3>Send New Message</h3>
+          <p class="muted">Create an in-app notification with optional image.</p>
+          <form method="post" enctype="multipart/form-data">
+            <div class="field">
+              <label for="title">Title</label>
+              <input id="title" name="title" type="text" placeholder="Festival offer live now" required />
+            </div>
+            <div class="field">
+              <label for="message">Message</label>
+              <textarea id="message" name="message" placeholder="Write the notification text here." required></textarea>
+            </div>
+            <div class="field">
+              <label for="image">Picture</label>
+              <input id="image" name="image" type="file" accept="image/*" />
+              <div class="form-help">Optional. JPG, PNG, or WEBP recommended.</div>
+            </div>
+            <div class="field">
+              <label for="link_url">Link</label>
+              <input id="link_url" name="link_url" type="url" placeholder="https://example.com/offer" />
+              <div class="form-help">Optional. If provided, users can open this link from notification details.</div>
+            </div>
+            <button class="btn" type="submit">Publish Announcement</button>
+          </form>
+          {% if error %}
+            <div class="error">{{ error }}</div>
+          {% endif %}
+        </div>
+
+        <div class="card">
+          <h3>How It Shows</h3>
+          <p class="muted">Announcements appear in the app notification screen in newest-first order.</p>
+          <div class="card" style="margin-top: 16px; background: #0b1515;">
+            <div class="muted" style="font-size: 12px; margin-bottom: 8px;">Preview</div>
+            <div style="font-weight: 700; margin-bottom: 8px;">Title with picture</div>
+            <div class="muted" style="line-height: 1.5;">Users will see your message body and uploaded picture inside the notification feed.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 20px;">
+        <h3>Recent Announcements</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Message</th>
+              <th>Picture</th>
+              <th>Link</th>
+              <th>Created</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in announcements %}
+              <tr>
+                <td>{{ item["title"] }}</td>
+                <td>{{ item["message"] }}</td>
+                <td>
+                  {% if item["image_url"] %}
+                    <a class="btn ghost" href="{{ item['image_url'] }}" target="_blank">View image</a>
+                  {% else %}
+                    <span class="muted">No image</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if item["link_url"] %}
+                    <a class="btn ghost" href="{{ item['link_url'] }}" target="_blank">Open link</a>
+                  {% else %}
+                    <span class="muted">No link</span>
+                  {% endif %}
+                </td>
+                <td>{{ item["created_at"] }}</td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="5" class="muted">No announcements yet.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+{% endblock %}

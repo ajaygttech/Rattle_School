@@ -1,4 +1,6 @@
+import 'package:rook_academy_ui/src/auth/controllers/auth_controller.dart';
 import 'package:flutter/material.dart';
+import 'package:rook_academy_ui/src/auth/models/auth_user.dart';
 import 'package:rook_academy_ui/src/ui/screens/course_detail_screen.dart';
 import 'package:rook_academy_ui/src/ui/screens/home_screen.dart';
 import 'package:rook_academy_ui/src/ui/screens/my_learning_screen.dart';
@@ -7,7 +9,14 @@ import 'package:rook_academy_ui/src/ui/screens/resource_screen.dart';
 import 'package:rook_academy_ui/src/ui/screens/webinar_screen.dart';
 
 class RootScreen extends StatefulWidget {
-  const RootScreen({super.key});
+  const RootScreen({
+    super.key,
+    required this.currentUser,
+    required this.authController,
+  });
+
+  final AuthUser currentUser;
+  final AuthController authController;
 
   @override
   State<RootScreen> createState() => _RootScreenState();
@@ -35,28 +44,45 @@ class _RootScreenState extends State<RootScreen> {
           index: _index,
           children: [
             HomeScreen(
+              authController: widget.authController,
+              currentUser: widget.currentUser,
               onOpenCourse: (courseId) {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (routeContext) => CourseDetailScreen(
                       courseId: courseId,
+                      currentUser: widget.currentUser,
                       onBack: () => Navigator.of(routeContext).pop(),
                     ),
                   ),
                 );
               },
               onOpenNotifications: () {
-                Navigator.of(context).push(
+                return Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (routeContext) => NotificationScreen(
                       onBack: () => Navigator.of(routeContext).pop(),
+                      userKey: widget.currentUser.phone,
                     ),
                   ),
                 );
               },
               onOpenMyCourses: () => setState(() => _index = 1),
             ),
-            const MyLearningScreen(),
+            MyLearningScreen(
+              currentUser: widget.currentUser,
+              onOpenCourse: (courseId) {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (routeContext) => CourseDetailScreen(
+                      courseId: courseId,
+                      currentUser: widget.currentUser,
+                      onBack: () => Navigator.of(routeContext).pop(),
+                    ),
+                  ),
+                );
+              },
+            ),
             const WebinarScreen(),
             const ResourceScreen(),
           ],

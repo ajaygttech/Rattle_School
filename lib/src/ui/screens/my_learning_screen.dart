@@ -1,61 +1,66 @@
 import 'package:flutter/material.dart';
+import 'package:rook_academy_ui/src/auth/models/auth_user.dart';
+import 'package:rook_academy_ui/src/data/services/learning_progress_store.dart';
 import 'package:rook_academy_ui/src/ui/widgets/progress_course_tile.dart';
 
 class MyLearningScreen extends StatefulWidget {
-  const MyLearningScreen({super.key});
+  const MyLearningScreen({
+    super.key,
+    required this.currentUser,
+    required this.onOpenCourse,
+  });
+
+  final AuthUser currentUser;
+  final ValueChanged<int?> onOpenCourse;
 
   @override
   State<MyLearningScreen> createState() => _MyLearningScreenState();
 }
 
-class _MyLearningScreenState extends State<MyLearningScreen> {
+class _MyLearningScreenState extends State<MyLearningScreen>
+    with WidgetsBindingObserver {
   int _selectedIndex = 0;
+  List<LearningProgressEntry> _entries = const [];
+  bool _loading = true;
 
-  static const List<_LearningCourse> _ongoingCourses = [
-    _LearningCourse(
-      title: 'Spoken English Pro',
-      chapter: 'Chapter 8: Interview confidence drills',
-      progress: 0.68,
-      category: 'Communication',
-      mentor: 'Priya Sharma',
-    ),
-    _LearningCourse(
-      title: 'UI Design With Figma Systems',
-      chapter: 'Module 4: Auto layout and mobile cards',
-      progress: 0.41,
-      category: 'Design',
-      mentor: 'Azamat Boimatov',
-    ),
-    _LearningCourse(
-      title: 'Frontend Web Career Track',
-      chapter: 'Lesson 19: Responsive dashboard layouts',
-      progress: 0.25,
-      category: 'Development',
-      mentor: 'Rohan Verma',
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadEntries();
+  }
 
-  static const List<_LearningCourse> _completedCourses = [
-    _LearningCourse(
-      title: 'Technical Analysis Basics',
-      chapter: 'Completed with certificate',
-      progress: 1,
-      category: 'Trading',
-      mentor: 'Team Rattle',
-    ),
-    _LearningCourse(
-      title: 'Candlestick Pattern Foundation',
-      chapter: 'Completed with final assessment',
-      progress: 1,
-      category: 'Markets',
-      mentor: 'Team Rattle',
-    ),
-  ];
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadEntries();
+    }
+  }
+
+  Future<void> _loadEntries() async {
+    final entries = await LearningProgressStore.instance.loadEntries(
+      widget.currentUser.phone,
+    );
+    if (!mounted) return;
+    setState(() {
+      _entries = entries;
+      _loading = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final courses = _selectedIndex == 0 ? _ongoingCourses : _completedCourses;
+    final summaries = _courseSummaries();
+    final ongoing = summaries.where((entry) => !entry.isCompleted).toList();
+    final completed = summaries.where((entry) => entry.isCompleted).toList();
+    final courses = _selectedIndex == 0 ? ongoing : completed;
 
     return Scaffold(
       backgroundColor: const Color(0xFF020707),
@@ -73,7 +78,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Track active learning, certificates, and weekly performance from one clean dashboard.',
+              'Real resume progress for the current learner. Pick up exactly where you left off.',
               style: textTheme.bodyMedium?.copyWith(
                 color: const Color(0xFF9AA9A8),
                 height: 1.45,
@@ -94,80 +99,27 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 ),
                 border: Border.all(color: const Color(0xFF155A56)),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          'Weekly Overview',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        '4.8 hrs',
-                        style: textTheme.titleLarge?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    'You are ahead of your weekly target',
-                    style: textTheme.titleLarge?.copyWith(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: _DashboardMetric(
+                      value: '${ongoing.length}',
+                      label: 'Ongoing',
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Complete one more lesson to unlock the next certificate milestone and keep your streak strong.',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: const Color(0xFFD5E2E1),
-                      height: 1.5,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _DashboardMetric(
+                      value: '${completed.length}',
+                      label: 'Completed',
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: const [
-                      Expanded(
-                        child: _DashboardMetric(
-                          value: '3',
-                          label: 'Active Courses',
-                        ),
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: _DashboardMetric(
-                          value: '2',
-                          label: 'Certificates',
-                        ),
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: _DashboardMetric(
-                          value: '6',
-                          label: 'Day Streak',
-                        ),
-                      ),
-                    ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _DashboardMetric(
+                      value: '${_entries.length}',
+                      label: 'Tracked Lessons',
+                    ),
                   ),
                 ],
               ),
@@ -222,71 +174,42 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               ],
             ),
             const SizedBox(height: 14),
-            ...courses.map(
-              (course) => ProgressCourseTile(
-                title: course.title,
-                chapter: course.chapter,
-                progress: course.progress,
-                category: course.category,
-                mentor: course.mentor,
-                completed: _selectedIndex == 1,
+            if (_loading)
+              const _LearningPlaceholder()
+            else if (courses.isEmpty)
+              _EmptyLearningCard(selectedIndex: _selectedIndex)
+            else
+              ...courses.map(
+                (entry) => ProgressCourseTile(
+                  title: entry.courseTitle,
+                  chapter: '${entry.lessonTitle} • ${entry.progressLabel}',
+                  progress: entry.progressValue,
+                  category: entry.mediaType.toUpperCase(),
+                  mentor: entry.creatorName.isEmpty ? 'Rook Academy' : entry.creatorName,
+                  completed: entry.isCompleted,
+                  onTap: () {
+                    LearningProgressStore.instance.setPendingResume(entry);
+                    widget.onOpenCourse(entry.courseId);
+                  },
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: const Color(0xFF081414),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: const Color(0xFF143230)),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0F2E2C),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.workspace_premium_rounded,
-                      color: Color(0xFFE8C46D),
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Certificate milestone',
-                          style: textTheme.titleMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '2 certificates unlocked. Finish 1 more course to reach Gold learner tier and unlock advanced resources.',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: const Color(0xFFB7C8C7),
-                            height: 1.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
     );
+  }
+
+  List<LearningProgressEntry> _courseSummaries() {
+    final byCourse = <int, LearningProgressEntry>{};
+    for (final entry in _entries) {
+      final existing = byCourse[entry.courseId];
+      if (existing == null || existing.updatedAt.isBefore(entry.updatedAt)) {
+        byCourse[entry.courseId] = entry;
+      }
+    }
+    final list = byCourse.values.toList()
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return list;
   }
 }
 
@@ -369,18 +292,94 @@ class _DashboardMetric extends StatelessWidget {
   }
 }
 
-class _LearningCourse {
-  const _LearningCourse({
-    required this.title,
-    required this.chapter,
-    required this.progress,
-    required this.category,
-    required this.mentor,
+class _EmptyLearningCard extends StatelessWidget {
+  const _EmptyLearningCard({
+    required this.selectedIndex,
   });
 
-  final String title;
-  final String chapter;
-  final double progress;
-  final String category;
-  final String mentor;
+  final int selectedIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = selectedIndex == 0
+        ? 'No ongoing lessons yet'
+        : 'No completed lessons yet';
+    final subtitle = selectedIndex == 0
+        ? 'Blank mockup state. Start a course and your real continue items will appear here.'
+        : 'Complete a tracked PDF lesson and it will move into this list.';
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFF081414),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFF143230)),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 62,
+            height: 62,
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F2E2C),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: const Icon(
+              Icons.play_lesson_outlined,
+              color: Color(0xFF1ED5D0),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: const Color(0xFF9DB0AE),
+                  height: 1.45,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LearningPlaceholder extends StatelessWidget {
+  const _LearningPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      children: [
+        _LearningPlaceholderCard(),
+        SizedBox(height: 14),
+        _LearningPlaceholderCard(),
+      ],
+    );
+  }
+}
+
+class _LearningPlaceholderCard extends StatelessWidget {
+  const _LearningPlaceholderCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 138,
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF081414),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFF143230)),
+      ),
+    );
+  }
 }

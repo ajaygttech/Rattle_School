@@ -6,18 +6,25 @@ import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:rook_academy_ui/src/auth/models/auth_user.dart';
 import 'package:rook_academy_ui/src/data/models/course.dart';
 import 'package:rook_academy_ui/src/data/services/course_backend.dart';
+import 'package:rook_academy_ui/src/data/services/learning_progress_store.dart';
+import 'package:rook_academy_ui/src/ui/services/app_share_service.dart';
+import 'package:rook_academy_ui/src/ui/services/screen_capture_service.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import 'package:video_player/video_player.dart';
 
 class CourseDetailScreen extends StatefulWidget {
   const CourseDetailScreen({
     super.key,
     required this.onBack,
+    required this.currentUser,
     this.courseId,
   });
 
   final VoidCallback onBack;
+  final AuthUser currentUser;
   final int? courseId;
 
   @override
@@ -29,8 +36,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   final CourseBackend _courseBackend = CourseBackend();
   Course? _course;
   List<Lesson> _remoteLessons = [];
+  Map<int, LearningProgressEntry> _lessonProgress = const {};
   bool _loading = false;
   String? _error;
+  bool _resumeHandled = false;
 
   static const List<_ReviewItem> _reviews = [
     _ReviewItem(
@@ -64,19 +73,118 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     try {
       final course = await _courseBackend.getCourse(widget.courseId!);
       final lessons = await _courseBackend.getLessons(widget.courseId!);
+      final progressEntries = await LearningProgressStore.instance.loadEntries(
+        widget.currentUser.phone,
+      );
+      final lessonProgress = <int, LearningProgressEntry>{};
+      for (final entry in progressEntries) {
+        if (entry.courseId == widget.courseId) {
+          lessonProgress[entry.lessonId] = entry;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _course = course;
         _remoteLessons = lessons;
+        _lessonProgress = lessonProgress;
         _loading = false;
       });
-    } catch (e) {
+      _resumePendingLesson(course, lessons, lessonProgress);
+    } catch (error) {
+      debugPrint('CourseDetailScreen load failed: $error');
       if (!mounted) return;
       setState(() {
-        _error = 'Failed to load course.';
+        _error = 'Failed to load course. Check backend connectivity.';
         _loading = false;
       });
     }
+  }
+
+  Future<void> _reloadLessonProgress() async {
+    if (widget.courseId == null) return;
+    final progressEntries = await LearningProgressStore.instance.loadEntries(
+      widget.currentUser.phone,
+    );
+    if (!mounted) return;
+    setState(() {
+      _lessonProgress = {
+        for (final entry in progressEntries)
+          if (entry.courseId == widget.courseId) entry.lessonId: entry,
+      };
+    });
+  }
+
+  void _resumePendingLesson(
+    Course course,
+    List<Lesson> lessons,
+    Map<int, LearningProgressEntry> lessonProgress,
+  ) {
+    if (_resumeHandled || widget.courseId == null) return;
+    _resumeHandled = true;
+    final pending = LearningProgressStore.instance.consumePendingResume(
+      userPhone: widget.currentUser.phone,
+      courseId: widget.courseId!,
+    );
+    if (pending == null) return;
+
+    Lesson? matchedLesson;
+    for (final lesson in lessons) {
+      if (lesson.id == pending.lessonId) {
+        matchedLesson = lesson;
+        break;
+      }
+    }
+    if (matchedLesson == null || matchedLesson.mediaType.toLowerCase() != 'pdf') {
+      return;
+    }
+
+    final lesson = matchedLesson;
+    final mediaUrl = lesson.mediaUrl.isEmpty
+        ? ''
+        : _courseBackend.resolveImageUrl(lesson.mediaUrl);
+    if (mediaUrl.isEmpty) return;
+
+    final savedPage = lessonProgress[lesson.id]?.pageNumber ?? pending.pageNumber;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => _PdfLessonReaderScreen(
+                title: lesson.name,
+                pdfUrl: mediaUrl,
+                currentUserPhone: widget.currentUser.phone,
+                courseId: course.id,
+                courseTitle: course.title,
+                creatorName: course.creatorName,
+                lessonId: lesson.id,
+                lessonTitle: lesson.name,
+                initialPage: savedPage,
+              ),
+            ),
+          )
+          .then((_) => _reloadLessonProgress());
+    });
+  }
+
+  Future<void> _shareCourse() async {
+    final course = _course;
+    if (course == null) return;
+    final shareText = StringBuffer()
+      ..writeln('Check out this course on RATTLE SCHOOL')
+      ..writeln()
+      ..writeln(course.title)
+      ..writeln('Category: ${course.category}')
+      ..writeln('Level: ${course.level}')
+      ..writeln('Duration: ${course.duration}')
+      ..writeln()
+      ..writeln(course.description);
+
+    await AppShareService.showShareOptions(
+      context,
+      title: course.title,
+      message: shareText.toString().trim(),
+    );
   }
 
   @override
@@ -90,6 +198,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     final lessonItems = _remoteLessons
         .map(
           (lesson) => _LessonItem(
+            courseId: course?.id ?? widget.courseId ?? 0,
+            courseTitle: course?.title ?? '',
+            creatorName: course?.creatorName ?? '',
+            lessonId: lesson.id,
             imagePath: lesson.thumbnailUrl.isEmpty
                 ? ''
                 : _courseBackend.resolveImageUrl(lesson.thumbnailUrl),
@@ -100,9 +212,21 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
             mediaUrl: lesson.mediaUrl.isEmpty
                 ? ''
                 : _courseBackend.resolveImageUrl(lesson.mediaUrl),
+            resumePage: _lessonProgress[lesson.id]?.pageNumber ?? 1,
+            pageCount: _lessonProgress[lesson.id]?.pageCount ?? 0,
+            streamKind: lesson.streamKind,
           ),
         )
         .toList();
+    final lessonMediaTypes = _remoteLessons
+        .map((lesson) => lesson.mediaType.trim().toLowerCase())
+        .where((type) => type.isNotEmpty)
+        .toSet();
+    final courseMediaLabel = lessonMediaTypes.length > 1
+        ? 'MIXED'
+        : lessonMediaTypes.isNotEmpty
+            ? lessonMediaTypes.first.toUpperCase()
+            : (course?.courseType.toUpperCase() ?? '');
     final courseDetails = course?.details.isNotEmpty == true
         ? course!.details
         : course?.description.isNotEmpty == true
@@ -129,7 +253,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                           onTap: widget.onBack,
                         ),
                         const Spacer(),
-                        const _ActionButton(icon: Icons.share_outlined),
+                        _ActionButton(
+                          icon: Icons.share_outlined,
+                          onTap: _shareCourse,
+                        ),
                         const SizedBox(width: 10),
                         const _ActionButton(icon: Icons.bookmark_border_rounded),
                       ],
@@ -320,7 +447,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                                       ),
                                     ),
                                     Text(
-                                      course.courseType.toUpperCase(),
+                                      courseMediaLabel,
                                       style: textTheme.bodyMedium?.copyWith(
                                         color: Colors.white.withValues(
                                           alpha: 0.78,
@@ -381,7 +508,11 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                                 tabController.index.clamp(0, 2);
                             switch (selectedIndex) {
                               case 1:
-                                return _LessonTab(lessons: lessonItems);
+                                return _LessonTab(
+                                  lessons: lessonItems,
+                                  currentUserPhone: widget.currentUser.phone,
+                                  onLessonClosed: _reloadLessonProgress,
+                                );
                               case 2:
                                 return _ReviewsTab(reviews: _reviews);
                               case 0:
@@ -464,7 +595,6 @@ class _HtmlDescription extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final hasHtml = description.contains('<') && description.contains('>');
 
     if (!hasHtml) {
@@ -532,9 +662,15 @@ class _HtmlDescription extends StatelessWidget {
 }
 
 class _LessonTab extends StatelessWidget {
-  const _LessonTab({required this.lessons});
+  const _LessonTab({
+    required this.lessons,
+    required this.currentUserPhone,
+    required this.onLessonClosed,
+  });
 
   final List<_LessonItem> lessons;
+  final String currentUserPhone;
+  final VoidCallback onLessonClosed;
 
   @override
   Widget build(BuildContext context) {
@@ -555,7 +691,13 @@ class _LessonTab extends StatelessWidget {
         if (lessons.isEmpty)
           const _LessonPlaceholderList()
         else
-          ...lessons.map((lesson) => _LessonTile(lesson: lesson)),
+          ...lessons.map(
+            (lesson) => _LessonTile(
+              lesson: lesson,
+              currentUserPhone: currentUserPhone,
+              onLessonClosed: onLessonClosed,
+            ),
+          ),
       ],
     );
   }
@@ -759,9 +901,15 @@ class _ReviewsTab extends StatelessWidget {
 }
 
 class _LessonTile extends StatelessWidget {
-  const _LessonTile({required this.lesson});
+  const _LessonTile({
+    required this.lesson,
+    required this.currentUserPhone,
+    required this.onLessonClosed,
+  });
 
   final _LessonItem lesson;
+  final String currentUserPhone;
+  final VoidCallback onLessonClosed;
 
   @override
   Widget build(BuildContext context) {
@@ -777,17 +925,36 @@ class _LessonTile extends StatelessWidget {
     };
 
     return InkWell(
-      onTap: !isPdf || lesson.mediaUrl.isEmpty
+      onTap: lesson.mediaUrl.isEmpty
           ? null
           : () {
+              if (!isPdf) {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => _SecureVideoLessonScreen(
+                      title: lesson.title,
+                      mediaUrl: lesson.mediaUrl,
+                      streamKind: lesson.streamKind,
+                    ),
+                  ),
+                );
+                return;
+              }
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => _PdfLessonReaderScreen(
                     title: lesson.title,
                     pdfUrl: lesson.mediaUrl,
+                    currentUserPhone: currentUserPhone,
+                    courseId: lesson.courseId,
+                    courseTitle: lesson.courseTitle,
+                    creatorName: lesson.creatorName,
+                    lessonId: lesson.lessonId,
+                    lessonTitle: lesson.title,
+                    initialPage: lesson.resumePage,
                   ),
                 ),
-              );
+              ).then((_) => onLessonClosed());
             },
       borderRadius: BorderRadius.circular(20),
       child: Container(
@@ -895,6 +1062,17 @@ class _LessonTile extends StatelessWidget {
                           color: _CourseDetailScreenState._accent,
                           size: 16,
                         ),
+                        if (lesson.pageCount > 0) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            'Page ${lesson.resumePage}',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: const Color(0xFF9FE6E4),
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
                       ],
                     ],
                   ),
@@ -928,10 +1106,24 @@ class _PdfLessonReaderScreen extends StatefulWidget {
   const _PdfLessonReaderScreen({
     required this.title,
     required this.pdfUrl,
+    required this.currentUserPhone,
+    required this.courseId,
+    required this.courseTitle,
+    required this.creatorName,
+    required this.lessonId,
+    required this.lessonTitle,
+    required this.initialPage,
   });
 
   final String title;
   final String pdfUrl;
+  final String currentUserPhone;
+  final int courseId;
+  final String courseTitle;
+  final String creatorName;
+  final int lessonId;
+  final String lessonTitle;
+  final int initialPage;
 
   @override
   State<_PdfLessonReaderScreen> createState() => _PdfLessonReaderScreenState();
@@ -949,10 +1141,12 @@ class _PdfLessonReaderScreenState extends State<_PdfLessonReaderScreen> {
   File? _cachedPdfFile;
   PdfAnnotationMode _annotationMode = PdfAnnotationMode.none;
   Timer? _annotationToolbarTimer;
+  bool _initialJumpDone = false;
 
   @override
   void dispose() {
     _annotationToolbarTimer?.cancel();
+    _saveProgress();
     super.dispose();
   }
 
@@ -1173,17 +1367,28 @@ class _PdfLessonReaderScreenState extends State<_PdfLessonReaderScreen> {
               pageLayoutMode: PdfPageLayoutMode.single,
               onDocumentLoaded: (details) {
                 _pdfController.zoomLevel = 1;
+                if (!_initialJumpDone && widget.initialPage > 1) {
+                  _initialJumpDone = true;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    _pdfController.jumpToPage(widget.initialPage);
+                  });
+                }
                 if (!mounted) return;
                 setState(() {
                   _pageCount = details.document.pages.count;
-                  _pageNumber = 1;
+                  _pageNumber = widget.initialPage.clamp(
+                    1,
+                    details.document.pages.count,
+                  );
                 });
+                _saveProgress();
               },
               onPageChanged: (details) {
                 if (!mounted) return;
                 setState(() {
                   _pageNumber = details.newPageNumber;
                 });
+                _saveProgress();
               },
             ),
           ),
@@ -1404,6 +1609,299 @@ class _PdfLessonReaderScreenState extends State<_PdfLessonReaderScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  void _saveProgress() {
+    LearningProgressStore.instance.savePdfProgress(
+      userPhone: widget.currentUserPhone,
+      courseId: widget.courseId,
+      courseTitle: widget.courseTitle,
+      creatorName: widget.creatorName,
+      lessonId: widget.lessonId,
+      lessonTitle: widget.lessonTitle,
+      pageNumber: _pageNumber,
+      pageCount: _pageCount,
+    );
+  }
+}
+
+class _SecureVideoLessonScreen extends StatefulWidget {
+  const _SecureVideoLessonScreen({
+    required this.title,
+    required this.mediaUrl,
+    required this.streamKind,
+  });
+
+  final String title;
+  final String mediaUrl;
+  final String streamKind;
+
+  @override
+  State<_SecureVideoLessonScreen> createState() =>
+      _SecureVideoLessonScreenState();
+}
+
+class _SecureVideoLessonScreenState extends State<_SecureVideoLessonScreen> {
+  VideoPlayerController? _controller;
+  StreamSubscription<bool>? _captureSubscription;
+  bool _loading = true;
+  bool _controlsVisible = true;
+  bool _isCaptured = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializePlayer();
+    _watchCaptureState();
+  }
+
+  @override
+  void dispose() {
+    _captureSubscription?.cancel();
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _watchCaptureState() async {
+    final initial = await ScreenCaptureService.instance.isCaptured();
+    if (!mounted) return;
+    setState(() {
+      _isCaptured = initial;
+    });
+    _captureSubscription =
+        ScreenCaptureService.instance.captureStream().listen((captured) async {
+      if (_controller != null && captured) {
+        await _controller!.pause();
+      }
+      if (!mounted) return;
+      setState(() {
+        _isCaptured = captured;
+      });
+    });
+  }
+
+  Future<void> _initializePlayer() async {
+    try {
+      final controller = VideoPlayerController.networkUrl(
+        Uri.parse(widget.mediaUrl),
+        formatHint: widget.streamKind == 'hls' ? VideoFormat.hls : null,
+      );
+      await controller.initialize();
+      await controller.setLooping(false);
+      if (!_isCaptured) {
+        await controller.play();
+      }
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _controller = controller;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Unable to play this secure video right now.';
+        _loading = false;
+      });
+      debugPrint('Secure video playback failed: $error');
+    }
+  }
+
+  Future<void> _togglePlayback() async {
+    final controller = _controller;
+    if (controller == null) return;
+    if (_isCaptured) return;
+    if (controller.value.isPlaying) {
+      await controller.pause();
+    } else {
+      await controller.play();
+    }
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF020707),
+        body: const Center(
+          child: CircularProgressIndicator(
+            color: _CourseDetailScreenState._accent,
+          ),
+        ),
+      );
+    }
+
+    if (_error != null || _controller == null) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF020707),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.lock_outline_rounded,
+                  color: Colors.white54,
+                  size: 42,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  _error ?? 'Unable to open video.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final controller = _controller!;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: GestureDetector(
+        onTap: () {
+          setState(() {
+            _controlsVisible = !_controlsVisible;
+          });
+        },
+        child: Stack(
+          children: [
+            Center(
+              child: AspectRatio(
+                aspectRatio: controller.value.aspectRatio == 0
+                    ? 16 / 9
+                    : controller.value.aspectRatio,
+                child: VideoPlayer(controller),
+              ),
+            ),
+            if (_isCaptured)
+              Positioned.fill(
+                child: Container(
+                  color: Colors.black,
+                  alignment: Alignment.center,
+                  child: const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Screen capture detected.\nPlayback paused for content protection.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_controlsVisible)
+              Positioned.fill(
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            _ActionButton(
+                              icon: Icons.arrow_back_ios_new_rounded,
+                              onTap: () => Navigator.of(context).pop(),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                widget.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                ),
+                              ),
+                              child: Text(
+                                widget.streamKind == 'hls'
+                                    ? 'Adaptive Stream'
+                                    : 'Secure Stream',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Spacer(),
+                        Center(
+                          child: InkWell(
+                            onTap: _togglePlayback,
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              width: 74,
+                              height: 74,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.48),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.14),
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                controller.value.isPlaying
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                color: Colors.white,
+                                size: 36,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        VideoProgressIndicator(
+                          controller,
+                          allowScrubbing: !_isCaptured,
+                          colors: const VideoProgressColors(
+                            playedColor: _CourseDetailScreenState._accent,
+                            bufferedColor: Color(0x669FE6E4),
+                            backgroundColor: Color(0x33FFFFFF),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1720,20 +2218,34 @@ class _BottomActionBar extends StatelessWidget {
 
 class _LessonItem {
   const _LessonItem({
+    required this.courseId,
+    required this.courseTitle,
+    required this.creatorName,
+    required this.lessonId,
     required this.imagePath,
     required this.title,
     required this.description,
     required this.duration,
     required this.mediaType,
     required this.mediaUrl,
+    required this.resumePage,
+    required this.pageCount,
+    required this.streamKind,
   });
 
+  final int courseId;
+  final String courseTitle;
+  final String creatorName;
+  final int lessonId;
   final String imagePath;
   final String title;
   final String description;
   final String duration;
   final String mediaType;
   final String mediaUrl;
+  final int resumePage;
+  final int pageCount;
+  final String streamKind;
 }
 
 class _ReviewItem {

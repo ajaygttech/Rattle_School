@@ -9,6 +9,7 @@ class ProgressCourseTile extends StatelessWidget {
     this.category = 'Course',
     this.mentor = 'Mentor',
     this.completed = false,
+    this.onTap,
   });
 
   final String title;
@@ -17,23 +18,27 @@ class ProgressCourseTile extends StatelessWidget {
   final String category;
   final String mentor;
   final bool completed;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final progressLabel = completed ? 'Completed' : '${(progress * 100).toInt()}% done';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF081414),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFF143230)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF081414),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xFF143230)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -150,8 +155,9 @@ class ProgressCourseTile extends StatelessWidget {
               ),
             ],
           ),
-        ],
+          ],
       ),
+    ),
     );
   }
 

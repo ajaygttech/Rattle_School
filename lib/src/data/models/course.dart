@@ -59,6 +59,7 @@ class Lesson {
     required this.videoUrl,
     required this.audioUrl,
     required this.thumbnailUrl,
+    required this.streamKind,
   });
 
   final int id;
@@ -70,6 +71,7 @@ class Lesson {
   final String videoUrl;
   final String audioUrl;
   final String thumbnailUrl;
+  final String streamKind;
 
   factory Lesson.fromJson(Map<String, dynamic> json) {
     return Lesson(
@@ -82,6 +84,7 @@ class Lesson {
       videoUrl: json['video_url'] as String? ?? '',
       audioUrl: json['audio_url'] as String? ?? '',
       thumbnailUrl: json['thumbnail_url'] as String? ?? '',
+      streamKind: json['stream_kind'] as String? ?? 'file',
     );
   }
 }

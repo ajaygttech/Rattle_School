@@ -1,9 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:rook_academy_ui/src/auth/controllers/auth_controller.dart';
 import 'package:rook_academy_ui/src/auth/models/auth_user.dart';
+import 'package:rook_academy_ui/src/data/services/announcement_backend.dart';
+import 'package:rook_academy_ui/src/data/services/announcement_store.dart';
 import 'package:rook_academy_ui/src/data/models/course.dart';
 import 'package:rook_academy_ui/src/data/services/course_backend.dart';
+import 'package:rook_academy_ui/src/data/services/learning_progress_store.dart';
 import 'package:rook_academy_ui/src/ui/screens/certificates_screen.dart';
 import 'package:rook_academy_ui/src/ui/screens/category_explorer_screen.dart';
 import 'package:rook_academy_ui/src/ui/screens/profile_screen.dart';
@@ -11,13 +16,17 @@ import 'package:rook_academy_ui/src/ui/screens/profile_screen.dart';
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
+    required this.authController,
+    required this.currentUser,
     required this.onOpenCourse,
     required this.onOpenNotifications,
     required this.onOpenMyCourses,
   });
 
+  final AuthController authController;
+  final AuthUser currentUser;
   final ValueChanged<int?> onOpenCourse;
-  final VoidCallback onOpenNotifications;
+  final Future<void> Function() onOpenNotifications;
   final VoidCallback onOpenMyCourses;
 
   @override
@@ -29,10 +38,16 @@ class _HomeScreenState extends State<HomeScreen> {
   int _sliderIndex = 0;
   late final PageController _pageController;
   Timer? _sliderTimer;
+  Timer? _notificationTimer;
   bool _showIntro = false;
   final CourseBackend _courseBackend = CourseBackend();
+  final AnnouncementBackend _announcementBackend = AnnouncementBackend();
+  final AnnouncementStore _announcementStore = AnnouncementStore.instance;
   List<Course> _remoteCourses = [];
+  List<LearningProgressEntry> _progressEntries = const [];
   bool _loadingCourses = true;
+  int _unseenNotificationCount = 0;
+  bool _notificationBaselineReady = false;
 
   static const List<String> _sliderImages = [
     'assets/images/slider/top_banner1.png',
@@ -73,102 +88,13 @@ class _HomeScreenState extends State<HomeScreen> {
     _CategoryItem(Icons.grid_view_rounded, 'More'),
   ];
 
-  static const List<_StrategyCourseItem> _strategyCourses = [
-    _StrategyCourseItem(
-      title: 'RSI Reversal Strategy',
-      description: 'Oversold and overbought entries using RSI confirmation.',
-      meta: 'Recorded course',
-    ),
-    _StrategyCourseItem(
-      title: 'EMA Crossover Setup',
-      description: 'Trend entries with fast and slow EMA crossover logic.',
-      meta: 'Live + recorded',
-    ),
-    _StrategyCourseItem(
-      title: 'VWAP Intraday Strategy',
-      description: 'Intraday bias, pullback entries and session filters.',
-      meta: 'Recorded course',
-    ),
-    _StrategyCourseItem(
-      title: 'MACD Momentum Strategy',
-      description: 'Momentum continuation entries with MACD histogram.',
-      meta: 'Recorded course',
-    ),
-    _StrategyCourseItem(
-      title: 'Bollinger Band Breakout',
-      description: 'Volatility expansion breakout setup with confirmation.',
-      meta: 'Masterclass',
-    ),
-  ];
-
-  static final List<_BrokerCourseItem> _brokerCourses = [
-    _BrokerCourseItem(
-      imagePath: _brokerImages[0],
-      title: 'Dhan API Integration',
-      description: 'Login, order placement, holdings and market data setup.',
-      meta: '8 lessons',
-    ),
-    _BrokerCourseItem(
-      imagePath: _brokerImages[1],
-      title: 'Zerodha API Integration',
-      description: 'Kite connect auth flow, profile sync and execution flow.',
-      meta: '10 lessons',
-    ),
-    _BrokerCourseItem(
-      imagePath: _brokerImages[2],
-      title: 'Angel One API',
-      description: 'SmartAPI session handling, order APIs and websocket feed.',
-      meta: '7 lessons',
-    ),
-  ];
-
-  static final List<_InvestorTopicItem> _investorTopics = [
-    _InvestorTopicItem(
-      imagePath: _investorImages[0],
-      title: 'Recovery of Unclaimed Share for IEPF',
-      description: 'Claim transfer process, forms, verification and filing.',
-      meta: 'Investor support',
-    ),
-    _InvestorTopicItem(
-      imagePath: _investorImages[1],
-      title: 'Recovery of Lost Shares',
-      description: 'Duplicate certificate process and ownership proof steps.',
-      meta: 'Documentation guide',
-    ),
-    _InvestorTopicItem(
-      imagePath: _investorImages[2],
-      title: 'Shares Dematerialization',
-      description: 'Physical to demat conversion workflow and compliance.',
-      meta: 'Step by step',
-    ),
-  ];
-
-  static const List<_ContinueLessonItem> _continueLessons = [
-    _ContinueLessonItem(
-      title: 'Basic UI/UX Designer',
-      mentor: 'Azamat Boimatov',
-      progressLabel: 'Ongoing 38/42',
-      progressValue: 0.90,
-    ),
-    _ContinueLessonItem(
-      title: 'Technical Analysis Basics',
-      mentor: 'Team Rattle',
-      progressLabel: 'Ongoing 22/30',
-      progressValue: 0.73,
-    ),
-    _ContinueLessonItem(
-      title: 'Algo Trading Starter',
-      mentor: 'Ammar Ali',
-      progressLabel: 'Ongoing 11/20',
-      progressValue: 0.55,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
     _pageController = PageController();
     _loadCourses();
+    _loadProgress();
+    unawaited(_refreshNotificationCount(playSound: false));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       setState(() => _showIntro = true);
@@ -182,11 +108,15 @@ class _HomeScreenState extends State<HomeScreen> {
         curve: Curves.easeInOut,
       );
     });
+    _notificationTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      unawaited(_refreshNotificationCount());
+    });
   }
 
   @override
   void dispose() {
     _sliderTimer?.cancel();
+    _notificationTimer?.cancel();
     _pageController.dispose();
     super.dispose();
   }
@@ -199,10 +129,55 @@ class _HomeScreenState extends State<HomeScreen> {
         _remoteCourses = courses;
         _loadingCourses = false;
       });
-    } catch (_) {
+    } catch (error) {
+      debugPrint('HomeScreen course load failed: $error');
       if (!mounted) return;
       setState(() => _loadingCourses = false);
     }
+  }
+
+  Future<void> _loadProgress() async {
+    final entries = await LearningProgressStore.instance.loadEntries(
+      widget.currentUser.phone,
+    );
+    if (!mounted) return;
+    setState(() {
+      _progressEntries = entries;
+    });
+  }
+
+  Future<void> _refreshNotificationCount({bool playSound = true}) async {
+    try {
+      final state = await _announcementStore.load(widget.currentUser.phone);
+      final announcements = await _announcementBackend.getAnnouncements();
+      final visible = announcements
+          .where((item) => !state.dismissedIds.contains(item.id))
+          .toList();
+      final unseenCount = visible
+          .where((item) => !state.seenIds.contains(item.id))
+          .length;
+
+      if (_notificationBaselineReady &&
+          playSound &&
+          unseenCount > _unseenNotificationCount) {
+        await Future.wait([
+          SystemSound.play(SystemSoundType.alert),
+          HapticFeedback.mediumImpact(),
+        ]);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _unseenNotificationCount = unseenCount;
+        _notificationBaselineReady = true;
+      });
+    } catch (error) {
+      debugPrint('HomeScreen notification refresh failed: $error');
+    }
+  }
+
+  List<LearningProgressEntry> _continueEntries() {
+    return _progressEntries.where((entry) => !entry.isCompleted).take(5).toList();
   }
 
   List<Course> _strategyCoursesFromBackend() {
@@ -332,12 +307,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(width: 10),
                         _HeaderIcon(
                           icon: Icons.notifications_none_rounded,
-                          onTap: widget.onOpenNotifications,
+                          badgeCount: _unseenNotificationCount,
+                          onTap: () async {
+                            await widget.onOpenNotifications();
+                            if (!mounted) return;
+                            await _refreshNotificationCount(playSound: false);
+                          },
                         ),
                         const SizedBox(width: 10),
-                        _AvatarMenu(
-                          onOpenMyCourses: widget.onOpenMyCourses,
-                        ),
+                                _AvatarMenu(
+                                  authController: widget.authController,
+                                  currentUser: widget.currentUser,
+                                  onOpenMyCourses: widget.onOpenMyCourses,
+                                ),
                       ],
                     ),
                     const SizedBox(height: 18),
@@ -422,51 +404,60 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 28),
-                    Row(
-                      children: [
-                        Text(
-                          'Continue Your Lessons',
-                          style:
-                              Theme.of(context).textTheme.titleLarge?.copyWith(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                        ),
-                        const Spacer(),
-                        TextButton(
-                          onPressed: () {},
-                          child: const Text(
-                            'See All',
-                            style: TextStyle(
-                              color: Color(0xFF11D7E0),
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
+                    if (_continueEntries().isNotEmpty) ...[
+                      Row(
+                        children: [
+                          Text(
+                            'Continue Your Lessons',
+                            style:
+                                Theme.of(context).textTheme.titleLarge?.copyWith(
+                                      color: Colors.white,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                          ),
+                          const Spacer(),
+                          TextButton(
+                            onPressed: () {},
+                            child: const Text(
+                              'See All',
+                              style: TextStyle(
+                                color: Color(0xFF11D7E0),
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      height: 194,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _continueLessons.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
-                        itemBuilder: (context, index) {
-                          final lesson = _continueLessons[index];
-                          return _ContinueLessonCard(
-                            title: lesson.title,
-                            mentor: lesson.mentor,
-                            progressLabel: lesson.progressLabel,
-                            progressValue: lesson.progressValue,
-                            onTap: () => widget.onOpenCourse(null),
-                          );
-                        },
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 18),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 194,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _continueEntries().length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 12),
+                          itemBuilder: (context, index) {
+                            final lesson = _continueEntries()[index];
+                            return _ContinueLessonCard(
+                              title: lesson.courseTitle,
+                              mentor: lesson.creatorName.isEmpty
+                                  ? 'Rook Academy'
+                                  : lesson.creatorName,
+                              progressLabel:
+                                  '${lesson.lessonTitle} • ${lesson.progressLabel}',
+                              progressValue: lesson.progressValue,
+                              onTap: () {
+                                LearningProgressStore.instance
+                                    .setPendingResume(lesson);
+                                widget.onOpenCourse(lesson.courseId);
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                    ],
                     Row(
                       children: [
                         Text(
@@ -778,24 +769,54 @@ class _HeaderIcon extends StatelessWidget {
   const _HeaderIcon({
     required this.icon,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
-      child: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          border: Border.all(color: const Color(0xFF2C403F)),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(icon, color: const Color(0xFFDCE4E3), size: 22),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              border: Border.all(color: const Color(0xFF2C403F)),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: const Color(0xFFDCE4E3), size: 22),
+          ),
+          if (badgeCount > 0)
+            Positioned(
+              top: -6,
+              right: -6,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF5B6E),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: const Color(0xFF020707), width: 2),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  badgeCount > 99 ? '99+' : '$badgeCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -803,9 +824,13 @@ class _HeaderIcon extends StatelessWidget {
 
 class _AvatarMenu extends StatelessWidget {
   const _AvatarMenu({
+    required this.authController,
+    required this.currentUser,
     required this.onOpenMyCourses,
   });
 
+  final AuthController authController;
+  final AuthUser currentUser;
   final VoidCallback onOpenMyCourses;
 
   @override
@@ -818,19 +843,13 @@ class _AvatarMenu extends StatelessWidget {
         side: const BorderSide(color: Color(0xFF2C403F)),
       ),
       position: PopupMenuPosition.under,
-      onSelected: (value) {
+      onSelected: (value) async {
         if (value == _AvatarMenuAction.profile) {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => ProfileScreen(
-                user: const AuthUser(
-                  name: 'Ajay Gupta',
-                  email: 'ajay@rattleacademy.com',
-                  phone: '+91 98765 43210',
-                ),
-                onLogout: () async {
-                  Navigator.of(context).pop();
-                },
+                controller: authController,
+                initialUser: currentUser,
               ),
             ),
           );
@@ -856,6 +875,15 @@ class _AvatarMenu extends StatelessWidget {
           _AvatarMenuAction.settings: 'Settings',
           _AvatarMenuAction.logout: 'Logout',
         };
+
+        if (value == _AvatarMenuAction.logout) {
+          await authController.signOut();
+          if (context.mounted) {
+            Navigator.of(context, rootNavigator: true)
+                .popUntil((route) => route.isFirst);
+          }
+          return;
+        }
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1024,60 +1052,6 @@ class _CategoryItem {
 
   final IconData icon;
   final String label;
-}
-
-class _StrategyCourseItem {
-  const _StrategyCourseItem({
-    required this.title,
-    required this.description,
-    required this.meta,
-  });
-
-  final String title;
-  final String description;
-  final String meta;
-}
-
-class _BrokerCourseItem {
-  const _BrokerCourseItem({
-    required this.imagePath,
-    required this.title,
-    required this.description,
-    required this.meta,
-  });
-
-  final String imagePath;
-  final String title;
-  final String description;
-  final String meta;
-}
-
-class _InvestorTopicItem {
-  const _InvestorTopicItem({
-    required this.imagePath,
-    required this.title,
-    required this.description,
-    required this.meta,
-  });
-
-  final String imagePath;
-  final String title;
-  final String description;
-  final String meta;
-}
-
-class _ContinueLessonItem {
-  const _ContinueLessonItem({
-    required this.title,
-    required this.mentor,
-    required this.progressLabel,
-    required this.progressValue,
-  });
-
-  final String title;
-  final String mentor;
-  final String progressLabel;
-  final double progressValue;
 }
 
 class _ContinueLessonCard extends StatelessWidget {
